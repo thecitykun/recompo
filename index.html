@@ -464,7 +464,7 @@ code{background:var(--input);border:1px solid var(--stroke-soft);border-radius:8
 
   <div class="card">
     <h3>Synchro iPhone Santé (pas + balance)</h3>
-    <p class="small muted">Un Raccourci iPhone lit tes pas et ta balance dans l'app Santé et les envoie ici, automatiquement chaque soir si tu veux.</p>
+    <p class="small muted">Un Raccourci iPhone lit tes pas et ta balance dans l'app Santé et les envoie ici, automatiquement chaque matin à 9 h et à chaque ouverture.</p>
     <p class="small" id="sync-status"></p>
     <details>
       <summary>Comment installer le Raccourci</summary>
@@ -479,7 +479,8 @@ code{background:var(--input);border:1px solid var(--stroke-soft);border-radius:8
           <button class="btn ghost" type="button" id="copy-sync" style="padding:6px 12px;font-size:13px">Copier l'adresse</button>
         </li>
         <li>Ajoute l'action <b>Ouvrir les URL</b>. Teste : la page s'ouvre et affiche « Santé importée ».</li>
-        <li>Pour l'automatiser : onglet <b>Automatisation</b> → <b>+</b> → <b>Heure de la journée</b> (ex. 21 h 30) → <b>Exécuter immédiatement</b> → choisis <b>Sync Recompo</b>.</li>
+        <li>Pour l'automatiser : onglet <b>Automatisation</b> → <b>+</b> → <b>Heure de la journée</b> → <b>9 h 00</b> (après ta pesée), <b>Quotidien</b> → <b>Exécuter immédiatement</b> → choisis <b>Sync Recompo</b>.</li>
+        <li>Pour avoir tes pas complets : dans le Raccourci, <b>⋯</b> → <b>Partager</b> → <b>Sur l'écran d'accueil</b>, nomme-le <b>Recompo</b>, et utilise cette icône pour ouvrir l'appli. Chaque ouverture met tout à jour.</li>
       </ol>
       <p class="small muted">Si une mesure n'existe pas aujourd'hui (pas de pesée), elle est simplement ignorée. Le poids d'un autre jour n'est jamais recopié.</p>
     </details>
