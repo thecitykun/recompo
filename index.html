@@ -217,6 +217,15 @@ code{background:var(--input);border:1px solid var(--stroke-soft);border-radius:8
 .item .nm small{display:block;color:var(--ink2);font-size:12.5px}
 .item .kc{font-family:var(--round);font-weight:700;white-space:nowrap}
 .iconbtn{background:none;border:0;color:var(--ink2);font-size:15px;cursor:pointer;padding:4px 6px;border-radius:8px}
+.sets .rest{width:38px;height:38px;border-radius:12px;border:1px solid var(--stroke-soft);background:rgba(255,255,255,.06);color:var(--ink2);font-size:15px;cursor:pointer}
+.sets .rest.ok{border-color:var(--s-lean);background:rgba(10,172,35,.2);color:var(--s-lean);font-weight:700}
+#rest-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(84px + env(safe-area-inset-bottom));z-index:30;display:flex;align-items:center;gap:10px;padding:8px 10px 8px 16px;border-radius:999px;background:linear-gradient(140deg,rgba(60,66,140,.92),rgba(25,30,80,.92));border:1px solid var(--stroke-soft);box-shadow:0 8px 30px rgba(0,0,0,.35);color:var(--ink)}
+#rest-bar[hidden]{display:none}
+#rest-fab{position:fixed;right:16px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:30;border:1px solid var(--stroke-soft);border-radius:999px;padding:10px 16px;font:inherit;font-size:14px;font-weight:650;color:var(--ink);background:linear-gradient(140deg,rgba(60,66,140,.92),rgba(25,30,80,.92));box-shadow:0 8px 30px rgba(0,0,0,.35);cursor:pointer}
+#rest-fab[hidden]{display:none}
+#tab-seance{padding-bottom:60px}
+#rest-bar b{font-size:22px;font-variant-numeric:tabular-nums;min-width:58px}
+#rest-bar button{border:0;border-radius:999px;padding:7px 11px;background:rgba(255,255,255,.14);color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
 .act{background:none;border:0;color:var(--accent);font:inherit;font-size:14px;cursor:pointer;padding:2px 4px}
 .act.del{color:var(--bad)}
 .btn.sm{padding:7px 13px;font-size:13.5px}
@@ -233,6 +242,22 @@ code{background:var(--input);border:1px solid var(--stroke-soft);border-radius:8
 .grp{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--ink2);margin:10px 0 2px}
 .exo{border:1px solid var(--stroke-soft);background:rgba(255,255,255,.05);border-radius:18px;padding:12px;margin:0 0 10px}
 .exo-h{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.exo-h .exico{width:40px;height:40px;flex:none;margin-right:2px}
+.exico{width:44px;height:44px;color:var(--ink);display:block}
+.pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:6px 0 14px}
+.pick{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 4px;border-radius:16px;border:1px solid var(--stroke-soft);background:rgba(255,255,255,.05);color:var(--ink2);font:inherit;font-size:11.5px;line-height:1.2;text-align:center;cursor:pointer;position:relative}
+.pick.on{border-color:var(--s-lean);background:rgba(10,172,35,.16);color:var(--ink)}
+.pick.on::after{content:'✓';position:absolute;top:4px;right:7px;font-size:12px;color:var(--s-lean);font-weight:700}
+.pick small{color:var(--ink2);font-size:10.5px}
+.plist{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media (max-width:420px){.plist{grid-template-columns:1fr}}
+.prow{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:16px;border:1px solid var(--stroke-soft);background:rgba(255,255,255,.05);color:var(--ink);font:inherit;text-align:left;cursor:pointer;width:100%}
+.prow .exico{width:40px;height:40px;flex:none}
+.prow b{display:block;font-size:14px}
+.prow span{display:block;font-size:12px;color:var(--ink2)}
+.prow .up{color:var(--s-lean);font-weight:600}
+.prow .down{color:var(--s-fat);font-weight:600}
+.prow[disabled]{opacity:.55;cursor:default}
 .sets{width:100%;margin:8px 0}
 .sets th,.sets td{border:0;padding:3px 4px;text-align:center}
 .sets td:first-child{color:var(--ink2);width:42px}
@@ -344,6 +369,10 @@ code{background:var(--input);border:1px solid var(--stroke-soft);border-radius:8
   <div class="card"><div class="charthead"><h3>Volume de muscu par semaine</h3><span class="now" id="now-vol"></span></div><div class="chart" id="ch-vol"></div>
     <p class="chart-note">Volume = séries × répétitions × charge. S'il se maintient ou monte pendant que tu perds du poids, tu gardes ton muscle.</p></div>
   <div class="card"><div class="charthead"><h3>Cardio par semaine</h3><span class="now" id="now-cardio"></span></div><div class="chart" id="ch-cardio"></div></div>
+  <div class="card">
+    <div class="charthead"><h3>Mes exos</h3><span class="now">touche un exo pour sa courbe</span></div>
+    <div id="prog-exos" class="plist"></div>
+  </div>
   <div class="card">
     <div class="charthead"><h3>Progression par exercice</h3></div>
     <div class="g3" style="margin:4px 0 10px"><label class="wide">Exercice<select id="pr-exo"></select></label>
@@ -555,7 +584,7 @@ function save() {
   }
 }
 const DEFAULTS = {name: '', sex: '', birth: '', height: null, startDate: '', startWeight: null, goalWeight: 68, goalFat: null,
-  activity: 1.375, stepsGoal: 8000, sessionsGoal: 3, deficit: 400, proteinPerKg: 2, why: ''};
+  activity: 1.375, stepsGoal: 10000, sessionsGoal: 3, deficit: 400, proteinPerKg: 2, why: ''};
 function P() {
   const p = {...DEFAULTS};
   for (const [k, v] of Object.entries(state.profile || {})) if (v !== null && v !== '' && v !== undefined) p[k] = v;
@@ -1299,6 +1328,9 @@ const FOODS = [
 
 // [id, nom, groupe, type] type : kg = avec charge, pdc = poids du corps (lest optionnel), time = durée
 const EXOS = [
+  // ton programme (machines de salle)
+  ['latpd', 'Lat pulldown', 'Dos', 'kg'], ['chp', 'Chest press', 'Pectoraux', 'kg'], ['ubk', 'Upper back', 'Dos', 'kg'], ['pecm', 'Pectoral (butterfly)', 'Pectoraux', 'kg'],
+  ['cbc', 'Curl biceps', 'Bras', 'kg'], ['prc', 'Preacher curl', 'Bras', 'kg'], ['shp', 'Shoulder press', 'Épaules', 'kg'],
   ['dc', 'Développé couché (barre)', 'Pectoraux', 'kg'], ['dch', 'Développé couché haltères', 'Pectoraux', 'kg'],
   ['di', 'Développé incliné (barre)', 'Pectoraux', 'kg'], ['dih', 'Développé incliné haltères', 'Pectoraux', 'kg'],
   ['ec', 'Écarté haltères', 'Pectoraux', 'kg'], ['pd', 'Pec deck / butterfly', 'Pectoraux', 'kg'], ['dips', 'Dips', 'Pectoraux', 'pdc'], ['pomp', 'Pompes', 'Pectoraux', 'pdc'],
@@ -1309,10 +1341,31 @@ const EXOS = [
   ['dm', 'Développé militaire', 'Épaules', 'kg'], ['deh', 'Développé épaules haltères', 'Épaules', 'kg'], ['el', 'Élévations latérales', 'Épaules', 'kg'],
   ['ois', "Oiseau (arrière d'épaule)", 'Épaules', 'kg'], ['fp', 'Face pull', 'Épaules', 'kg'],
   ['cb', 'Curl barre', 'Bras', 'kg'], ['chl', 'Curl haltères', 'Bras', 'kg'], ['cm', 'Curl marteau', 'Bras', 'kg'],
-  ['etp', 'Extension triceps (poulie)', 'Bras', 'kg'], ['baf', 'Barre au front', 'Bras', 'kg'], ['dipb', 'Dips sur banc', 'Bras', 'pdc'],
+  ['etp', 'Triceps extension (poulie)', 'Bras', 'kg'], ['baf', 'Barre au front', 'Bras', 'kg'], ['dipb', 'Dips sur banc', 'Bras', 'pdc'],
   ['gain', 'Gainage (planche)', 'Abdos', 'time'], ['cr', 'Crunch', 'Abdos', 'pdc'], ['rj', 'Relevé de jambes', 'Abdos', 'pdc'], ['roue', 'Roue abdominale', 'Abdos', 'pdc']
 ].map(a => ({id: a[0], n: a[1], grp: a[2], kind: a[3]}));
 const GROUPS = ['Pectoraux', 'Dos', 'Jambes', 'Épaules', 'Bras', 'Abdos', 'Autre'];
+// les exos que tu fais à chaque séance, dans l'ordre d'affichage
+const DEFAULT_SETS = 3; // tu fais toujours 3 séries
+const PROGRAM = ['latpd', 'chp', 'ubk', 'pecm', 'etp', 'cbc', 'prc', 'shp'];
+// pictogrammes (silhouette = blanc, machine = violet, mouvement = corail)
+const EXO_ICON = (() => {
+  const svg = s => `<svg viewBox="0 0 64 64" class="exico" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="3">${s}</svg>`;
+  const F = d => `<path stroke="currentColor" d="${d}"/>`, M = (d, w) => `<path stroke="var(--s-waist)"${w ? ` stroke-width="${w}"` : ''} d="${d}"/>`, A = d => `<path stroke="var(--s-fat)" d="${d}"/>`;
+  const seat = back => M(`${back ? 'M16 44V18' : ''}M14 44h20M24 44v14M12 58h34`);
+  const sit = `<circle cx="22" cy="13" r="5" stroke="currentColor"/>` + F('M22 19v21h16l2 16');
+  const stand = x => `<circle cx="${x}" cy="9" r="5" stroke="currentColor"/>` + F(`M${x} 15v23M${x} 38l-4 22M${x} 38l5 22`);
+  return {
+    latpd: svg(seat(false) + sit + F('M22 23l9-6V6') + M('M18 6h26M31 6V1M30 36h12') + A('M52 12v16M48 24l4 4 4-4')),
+    chp: svg(seat(true) + sit + F('M22 24l10 2h10') + M('M44 19v12M44 25l6-14') + A('M30 6h16M42 2l4 4-4 4')),
+    ubk: svg(seat(false) + sit + M('M32 20v16', 5) + F('M22 24h22') + M('M46 19v10M46 24h8') + A('M50 10H34M38 6l-4 4 4 4')),
+    pecm: svg(`<circle cx="32" cy="11" r="5" stroke="currentColor"/>` + F('M32 17v23M26 21h12M26 21l-10 1V10M38 21l10 1V10M32 40l-8 6v12M32 40l8 6v12') + M('M12 8v18M52 8v18M22 46h20') + A('M4 34h14M14 30l4 4-4 4M60 34H46M50 30l-4 4 4 4')),
+    etp: svg(stand(26) + F('M26 19l2 12 9 8') + `<circle cx="46" cy="5" r="2" stroke="var(--s-waist)"/>` + M('M46 7L37 39M53 2v60') + A('M14 22v16M10 34l4 4 4-4')),
+    cbc: svg(stand(26) + F('M26 19v12l12-8') + M('M38 18v10', 5) + A('M46 40c6-6 6-16 0-22M42 20l4-3 2 5')),
+    prc: svg(seat(false) + `<circle cx="20" cy="12" r="5" stroke="currentColor"/>` + F('M20 18l1 22h15v16M22 22l15 9 5-15') + M('M24 21l16 11', 4) + M('M40 13l4 4', 5) + A('M52 36c5-6 5-14 0-20M48 18l4-3 2 5')),
+    shp: svg(seat(true) + sit + F('M22 23l9-5V5') + M('M26 5h10') + A('M46 28V10M42 14l4-4 4 4'))
+  };
+})();
 
 // [id, nom, MET] (Compendium of Physical Activities) ; marche / course (WALKRUN) : calcul avec vitesse + pente si saisies
 const CARDIO = [['tapis', 'Tapis (marche / course)', 6], ['marche', 'Marche', 4.3], ['marchei', 'Marche inclinée (tapis)', 6], ['course', 'Course (extérieur)', 9.8], ['course8', 'Course lente (≈ 8 km/h)', 8.3],
@@ -1635,18 +1688,21 @@ function renderEditor() {
       <label>Durée (min)<input data-f="duration" inputmode="numeric" value="${draft.duration ?? ''}"></label>
       <label>Intensité<select data-f="intensity"><option value="moderee">Modérée (repos longs)</option><option value="intense">Intense (peu de repos)</option></select></label></div>
       <datalist id="sess-names">${names.map(n => `<option value="${esc(n)}">`).join('')}</datalist>`;
+    h += `<div style="margin-top:12px"><b>Quels exos as-tu faits ?</b> <span class="small muted">Touche pour cocher / décocher</span></div>
+      <div class="pgrid">${PROGRAM.map(id => { const on = draft.exercises.some(x => x.ex === id); return `<button type="button" class="pick${on ? ' on' : ''}" data-toggleexo="${id}" aria-pressed="${on}">${EXO_ICON[id]}<span>${esc(exById(id).n)}</span></button>`; }).join('')}</div>`;
     if (names.length && !draft.exercises.length) h += `<label style="margin-bottom:12px">Refaire une séance précédente<select id="ed-reuse"><option value="">—</option>${names.map(n => `<option>${esc(n)}</option>`).join('')}</select></label>`;
     draft.exercises.forEach((x, i) => {
       const ex = exById(x.ex), lp = lastPerf(x.ex, draft.d, draft.id), best = bestOf(x.ex, draft.d, draft.id);
       const bestTxt = best ? (ex.kind === 'kg' ? `record : 1RM estimé ${kgTxt(Math.round(best * 2) / 2)} kg` : `record : ${best} ${ex.kind === 'time' ? 's' : 'reps'}`) : '';
-      h += `<div class="exo"><div class="exo-h"><div><b>${esc(ex.n)}</b><div class="small muted">${lp ? `Dernière fois (${fmtDate(lp.d)}) : ${fmtSets(lp.sets, ex.kind)}` : 'Première fois : c\'est ta référence.'}${bestTxt ? ` · ${bestTxt}` : ''}</div></div>
+      h += `<div class="exo"><div class="exo-h">${EXO_ICON[x.ex] || ''}<div style="flex:1"><b>${esc(ex.n)}</b><div class="small muted">${lp ? `Dernière fois (${fmtDate(lp.d)}) : ${fmtSets(lp.sets, ex.kind)}` : 'Première fois : c\'est ta référence.'}${bestTxt ? ` · ${bestTxt}` : ''}</div></div>
         <button class="iconbtn" type="button" data-rmexo="${i}" aria-label="Retirer ${esc(ex.n)}">✕</button></div>
         <label style="flex-direction:row;align-items:center;gap:8px;margin:8px 0">Nombre de séries <select data-nsets="${i}" style="width:auto">${Array.from({length: 10}, (_, n) => `<option${n + 1 === x.sets.length ? ' selected' : ''}>${n + 1}</option>`).join('')}</select></label>
-        <table class="sets"><thead><tr><th>Série</th><th>${ex.kind === 'time' ? 'Secondes' : 'Reps'}</th>${ex.kind !== 'time' ? `<th>${ex.kind === 'pdc' ? 'Lest (kg)' : 'Charge (kg)'}</th>` : ''}</tr></thead><tbody>
-        ${x.sets.map((s, j) => `<tr><td>${j + 1}</td><td><input data-set="${i},${j},r" inputmode="numeric" value="${s.r ?? ''}" aria-label="Série ${j + 1} répétitions"></td>${ex.kind !== 'time' ? `<td><input data-set="${i},${j},kg" inputmode="decimal" value="${s.kg != null ? String(s.kg).replace('.', ',') : ''}" placeholder="${ex.kind === 'pdc' ? '0' : ''}" aria-label="Série ${j + 1} charge"></td>` : ''}</tr>`).join('')}
-        </tbody></table></div>`;
+        <table class="sets"><thead><tr><th>Série</th>${ex.kind !== 'time' ? `<th>${ex.kind === 'pdc' ? 'Lest (kg)' : 'Charge (kg)'}</th>` : ''}<th>Faite</th><th>${ex.kind === 'time' ? 'Secondes' : 'Reps'}</th></tr></thead><tbody>
+        ${x.sets.map((s, j) => { const pr = lp && lp.sets[j] ? lp.sets[j].r : null; // reps de la dernière fois, en indication
+          return `<tr><td>${j + 1}</td>${ex.kind !== 'time' ? `<td><input data-set="${i},${j},kg" inputmode="decimal" value="${s.kg != null ? String(s.kg).replace('.', ',') : ''}" placeholder="${ex.kind === 'pdc' ? '0' : 'kg'}" aria-label="Série ${j + 1} charge"></td>` : ''}<td><button class="rest${s.done ? ' ok' : ''}" type="button" data-rest="${i},${j}" aria-label="Série ${j + 1} faite : lancer le repos">${s.done ? '✓' : '⏱'}</button></td><td><input data-set="${i},${j},r" inputmode="numeric" value="${s.r ?? ''}" placeholder="${pr != null ? pr : ''}" aria-label="Série ${j + 1} répétitions"></td></tr>`; }).join('')}
+        </tbody></table>${lp ? '<div class="small muted">Reps en gris = ta dernière fois.</div>' : ''}</div>`;
     });
-    h += `<button class="btn ghost" type="button" data-addexo>+ Ajouter un exercice</button>`;
+    h += `<button class="btn ghost" type="button" data-addexo>+ Autre exercice</button>`;
   } else {
     const wr = isWalkRun(draft), dec = v => v != null ? String(v).replace('.', ',') : '';
     h += `<div class="g3"><label class="wide">Activité<select data-f="act">${CARDIO.map(c => `<option value="${c[0]}">${esc(c[1])}</option>`).join('')}</select></label>
@@ -1667,7 +1723,7 @@ function renderEditor() {
 function useTemplate(name) {
   const prev = allSessions().filter(x => x.s.type === 'muscu' && x.s.name === name).pop(); if (!prev) return;
   draft.name = name; draft.duration = prev.s.duration; draft.intensity = prev.s.intensity || 'moderee';
-  draft.exercises = (prev.s.exercises || []).map(x => ({ex: x.ex, sets: x.sets.map(s => ({r: s.r, kg: s.kg}))}));
+  draft.exercises = (prev.s.exercises || []).map(x => ({ex: x.ex, sets: Array.from({length: DEFAULT_SETS}, (_, j) => ({r: null, kg: (x.sets[j] || x.sets[x.sets.length - 1]).kg ?? null}))}));
   saveDraft(); renderEditor(); toast('Séance reprise : ajuste tes charges et tes répétitions.');
 }
 function exoSheet() {
@@ -1699,15 +1755,69 @@ function exoSheet() {
 function addExo(id) {
   if (!draft) return;
   const lp = lastPerf(id, draft.d, draft.id);
-  draft.exercises.push({ex: id, sets: lp ? lp.sets.map(s => ({r: s.r, kg: s.kg})) : Array.from({length: 3}, () => ({r: null, kg: null}))});
+  // charge reprise de la dernière fois, reps vides (à remplir pendant le repos)
+  // toujours 3 séries (modifiable avec « Nombre de séries »)
+  draft.exercises.push({ex: id, sets: Array.from({length: DEFAULT_SETS}, (_, j) => ({r: null, kg: lp ? (lp.sets[j] || lp.sets[lp.sets.length - 1]).kg ?? null : null}))});
   saveDraft(); closeSheet(); renderEditor();
   const last = $$('#seance-editor .exo').pop(); if (last) last.scrollIntoView({behavior: 'smooth', block: 'center'});
 }
+/* ---------- minuteur de repos entre les séries ---------- */
+const REST_SEC = 105; // 1 min 45
+let restEnd = 0, restTick = null, audioCtx = null;
+function restBar() {
+  let b = $('#rest-bar');
+  if (!b) {
+    b = document.createElement('div'); b.id = 'rest-bar'; b.hidden = true; b.setAttribute('role', 'timer');
+    b.innerHTML = '<span class="small">Repos</span><b id="rest-left">1:45</b><button type="button" id="rest-plus">+15 s</button><button type="button" id="rest-skip">Passer</button>';
+    document.body.appendChild(b);
+    $('#rest-plus').onclick = () => { restEnd += 15000; drawRest(); };
+    $('#rest-skip').onclick = stopRest;
+  }
+  return b;
+}
+function drawRest() {
+  const left = Math.max(0, Math.ceil((restEnd - Date.now()) / 1000));
+  $('#rest-left').textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`;
+  if (!left) { stopRest(); restDone(); }
+}
+function startRest() {
+  // le son doit être « débloqué » pendant un geste de l'utilisateur (iPhone)
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch (e) {}
+  restEnd = Date.now() + REST_SEC * 1000; restBar().hidden = false; drawRest();
+  clearInterval(restTick); restTick = setInterval(drawRest, 250);
+  updateRestFab();
+}
+function stopRest() { clearInterval(restTick); restTick = null; restEnd = 0; const b = $('#rest-bar'); if (b) b.hidden = true; updateRestFab(); }
+// bouton « Repos 1:45 » toujours dispo dans l'onglet Séance (caché pendant un repos)
+function updateRestFab() {
+  let f = $('#rest-fab');
+  if (!f) {
+    f = document.createElement('button'); f.id = 'rest-fab'; f.type = 'button'; f.textContent = '⏱ Repos 1:45';
+    f.onclick = startRest; document.body.appendChild(f);
+  }
+  f.hidden = !!restEnd || !$('#tab-seance').classList.contains('on');
+}
+function restDone() {
+  try { if (navigator.vibrate) navigator.vibrate([300, 150, 300]); } catch (e) {}
+  try {
+    if (audioCtx) for (let k = 0; k < 3; k++) {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain(), t0 = audioCtx.currentTime + k * 0.35;
+      o.frequency.value = 880; g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.4, t0 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.25);
+      o.connect(g).connect(audioCtx.destination); o.start(t0); o.stop(t0 + 0.3);
+    }
+  } catch (e) {}
+  toast('Repos terminé : série suivante 💪', 4000);
+}
+// si l'appli revient au premier plan, le compte à rebours reste juste (basé sur l'heure de fin)
+document.addEventListener('visibilitychange', () => { if (!document.hidden && restEnd) drawRest(); });
 function saveSession() {
   const s = JSON.parse(JSON.stringify(draft)); const d = s.d; delete s.d;
   if (!s.duration || s.duration <= 0) { toast('Indique la durée de la séance.'); return; }
   if (s.type === 'muscu') {
-    s.exercises = s.exercises.map(x => ({ex: x.ex, sets: x.sets.filter(st => st.r)})).filter(x => x.sets.length);
+    const miss = [...new Set(s.exercises.filter(x => x.sets.some(st => st.done && !st.r)).map(x => exById(x.ex).n))];
+    if (miss.length && !confirm(`Séries faites sans reps (${miss.join(', ')}) : elles ne seront pas gardées. Enregistrer quand même ?`)) return;
+    s.exercises = s.exercises.map(x => ({ex: x.ex, sets: x.sets.filter(st => st.r).map(st => ({r: st.r, kg: st.kg}))})).filter(x => x.sets.length);
+    stopRest();
     if (!s.exercises.length && !confirm('Aucune série remplie. Enregistrer quand même ?')) return;
     s.name = (s.name || '').trim() || 'Muscu'; delete s.act; delete s.distance;
   } else {
@@ -1776,9 +1886,24 @@ function renderWeeklyCharts(from, today) {
     tipExtra: d => volMap[d] ? `${volMap[d].n} séance(s) de muscu` : '', empty: 'Enregistre des séances de muscu (onglet Séance).'});
   $('#now-vol').textContent = vol.length ? `cette sem. : ${nf((volMap[addDays(monday(today), 3)] || {v: 0}).v, 0)} kg` : '';
 }
+// « Mes exos » : dernière perf de chaque exo du programme + évolution de la charge depuis la 1re fois
+function renderProgramSummary() {
+  const all = allSessions();
+  $('#prog-exos').innerHTML = PROGRAM.map(id => {
+    const ex = exById(id), hist = [];
+    for (const {d, s} of all) for (const x of (s.exercises || [])) if (x.ex === id) { const ok = x.sets.filter(st => st.r); if (ok.length) hist.push({d, sets: ok}); }
+    if (!hist.length) return `<button type="button" class="prow" disabled>${EXO_ICON[id]}<div><b>${esc(ex.n)}</b><span>pas encore fait</span></div></button>`;
+    const top = sets => sets.reduce((b, st) => (Number(st.kg) || 0) > (Number(b.kg) || 0) || ((Number(st.kg) || 0) === (Number(b.kg) || 0) && st.r > b.r) ? st : b, sets[0]);
+    const last = hist[hist.length - 1], first = hist[0], lt = top(last.sets), ft = top(first.sets);
+    const dk = (Number(lt.kg) || 0) - (Number(ft.kg) || 0);
+    const evo = hist.length < 2 ? '1re séance' : dk ? `<em class="${dk > 0 ? 'up' : 'down'}">${dk > 0 ? '+' : '−'}${kgTxt(Math.abs(dk))} kg</em> depuis le ${fmtDate(first.d)}` : `charge stable depuis le ${fmtDate(first.d)}`;
+    return `<button type="button" class="prow" data-progexo="${id}">${EXO_ICON[id]}<div><b>${esc(ex.n)}</b><span>${lt.kg != null ? `${kgTxt(Number(lt.kg))} kg × ${lt.r}` : `${lt.r} reps`} · ${last.sets.length} série${last.sets.length > 1 ? 's' : ''} · ${fmtDate(last.d)}</span><span>${evo}</span></div></button>`;
+  }).join('');
+}
 function renderExoProgress() {
   const sel = $('#pr-exo'); const all = allSessions();
-  const ids = [...new Set(all.flatMap(x => (x.s.exercises || []).map(e => e.ex)))];
+  renderProgramSummary();
+  const ids = [...new Set(all.flatMap(x => (x.s.exercises || []).map(e => e.ex)))].sort((a, b) => (PROGRAM.indexOf(a) + 1 || 99) - (PROGRAM.indexOf(b) + 1 || 99));
   $('#pr-metric').disabled = !ids.length;
   if (!ids.length) { sel.innerHTML = '<option>—</option>'; sel.disabled = true; $('#pr-metric').innerHTML = '<option>—</option>';$('#ch-exo').innerHTML = '<p class="empty">Enregistre des séances de muscu pour suivre tes charges.</p>'; $('#pr-records').textContent = ''; return; }
   sel.disabled = false;
@@ -1835,6 +1960,7 @@ function showTab(name) {
   if (name === 'photos') renderPhotos();
   if (name === 'donnees') renderData();
   if (name === 'profil') renderCalc();
+  updateRestFab();
   window.scrollTo({top: 0});
 }
 function renderAll() {
@@ -1849,7 +1975,7 @@ document.addEventListener('click', ev => {
   const ed = ev.target.closest('[data-edit]'); if (ed) { showTab('jour'); loadForm(ed.dataset.edit); $('#entry-form').scrollIntoView({behavior: 'smooth'}); return; }
   const del = ev.target.closest('[data-del]'); if (del) { if (confirm(`Supprimer toutes les données du ${fmtDateLong(del.dataset.del)} ?`)) { delete state.entries[del.dataset.del]; save(); renderAll(); } return; }
   const dp = ev.target.closest('[data-delphoto]'); if (dp) { if (confirm('Supprimer cette photo ?')) idb.del(dp.dataset.delphoto).then(renderPhotos); return; }
-  const a = ev.target.closest('[data-close],[data-backfood],[data-backexo],[data-pick],[data-addfood],[data-delitem],[data-copymeal],[data-dayshift],[data-newsess],[data-editsess],[data-delsess],[data-gotoday],[data-addset],[data-rmset],[data-rmexo],[data-addexo],[data-pickexo],[data-savesess],[data-cancelsess]');
+  const a = ev.target.closest('[data-close],[data-backfood],[data-backexo],[data-pick],[data-addfood],[data-delitem],[data-copymeal],[data-dayshift],[data-newsess],[data-editsess],[data-delsess],[data-gotoday],[data-addset],[data-rmset],[data-rmexo],[data-addexo],[data-pickexo],[data-toggleexo],[data-progexo],[data-rest],[data-savesess],[data-cancelsess]');
   if (a) {
     const D = a.dataset;
     if ('close' in D) closeSheet();
@@ -1869,8 +1995,26 @@ document.addEventListener('click', ev => {
     else if ('rmexo' in D) { draft.exercises.splice(Number(D.rmexo), 1); saveDraft(); renderEditor(); }
     else if ('addexo' in D) exoSheet();
     else if ('pickexo' in D) addExo(D.pickexo);
+    else if ('toggleexo' in D) {
+      if (!draft) return;
+      const i = draft.exercises.findIndex(x => x.ex === D.toggleexo);
+      if (i < 0) addExo(D.toggleexo);
+      else if (!draft.exercises[i].sets.some(s => s.r) || confirm(`Retirer ${exById(D.toggleexo).n} de la séance ?`)) { draft.exercises.splice(i, 1); saveDraft(); renderEditor(); }
+    }
+    else if ('rest' in D) {
+      if (!draft) return;
+      const [i, j] = D.rest.split(',').map(Number), st = draft.exercises[i].sets[j];
+      st.done = !st.done; saveDraft();
+      a.classList.toggle('ok', st.done); a.textContent = st.done ? '✓' : '⏱';
+      if (st.done) {
+        startRest();
+        // place le curseur sur les reps de cette série, à remplir pendant le repos
+        const ri = edBox.querySelector(`[data-set="${i},${j},r"]`); if (ri && !ri.value) ri.focus();
+      } else stopRest();
+    }
+    else if ('progexo' in D) { $('#pr-exo').value = D.progexo; renderExoProgress(); $('#ch-exo').scrollIntoView({behavior: 'smooth', block: 'center'}); }
     else if ('savesess' in D) saveSession();
-    else if ('cancelsess' in D) { if (confirm('Abandonner cette saisie ?')) { draft = null; saveDraft(); renderSeance(); } }
+    else if ('cancelsess' in D) { if (confirm('Abandonner cette saisie ?')) { draft = null; saveDraft(); stopRest(); renderSeance(); } }
     return;
   }
   const z = ev.target.closest('[data-zoom]'); if (z) { const lb = document.createElement('div'); lb.className = 'lightbox'; lb.innerHTML = `<img src="${z.src}" alt="${esc(z.alt)}">`; lb.addEventListener('click', () => lb.remove()); document.body.appendChild(lb); }
@@ -1911,14 +2055,21 @@ const edInput = e => {
   if (t.dataset.nsets) {
     if (e.type !== 'change') return;
     const sets = draft.exercises[t.dataset.nsets].sets, n = Number(t.value);
-    while (sets.length < n) { const l = sets[sets.length - 1] || {}; sets.push({r: l.r ?? null, kg: l.kg ?? null}); }
+    while (sets.length < n) { const l = sets[sets.length - 1] || {}; sets.push({r: null, kg: l.kg ?? null}); }
     sets.length = n; saveDraft(); renderEditor(); return;
   }
   if (t.dataset.f) {
     const f = t.dataset.f; draft[f] = ['duration', 'distance', 'speed', 'grade'].includes(f) ? num(t.value) : t.value;
     if (f === 'act' && e.type === 'change') { saveDraft(); renderEditor(); return; }
   }
-  else if (t.dataset.set) { const [i, j, k] = t.dataset.set.split(','); draft.exercises[i].sets[j][k] = num(t.value); }
+  else if (t.dataset.set) {
+    const [i, j, k] = t.dataset.set.split(','), sets = draft.exercises[i].sets, v = num(t.value);
+    sets[j][k] = v;
+    // la charge saisie se reporte sur les séries suivantes pas encore faites
+    if (k === 'kg') for (let n = Number(j) + 1; n < sets.length; n++) if (!sets[n].done) {
+      sets[n].kg = v; const inp = edBox.querySelector(`[data-set="${i},${n},kg"]`); if (inp) inp.value = t.value;
+    }
+  }
   else return;
   saveDraft(); updateKcalPill();
 };
