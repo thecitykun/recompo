@@ -267,7 +267,7 @@ code{background:var(--input);border:1px solid var(--stroke-soft);border-radius:8
 <section class="tab on" id="tab-jour" role="tabpanel">
   <div id="today-summary"></div>
 
-  <form class="card" id="entry-form" autocomplete="off">
+  <form class="card" id="entry-form" autocomplete="off" hidden>
     <div class="row" style="justify-content:space-between;margin-bottom:12px">
       <h3 style="margin:0">Saisie du jour</h3>
       <label style="flex-direction:row;align-items:center;gap:8px">Date <input type="date" id="f-date" style="width:auto"></label>
@@ -336,8 +336,8 @@ code{background:var(--input);border:1px solid var(--stroke-soft);border-radius:8
     <button data-days="365" aria-pressed="false">1 an</button>
     <button data-days="0" aria-pressed="false">Tout</button>
   </div>
-  <div class="card"><div class="charthead"><h3>Poids</h3><span class="now" id="now-weight"></span></div><div class="chart" id="ch-weight"></div></div>
-  <div class="card"><div class="charthead"><h3>Tour de taille</h3><span class="now" id="now-waist"></span></div><p class="small muted">Le meilleur indicateur en recomposition : si la taille baisse, tu perds du gras, même si le poids bouge peu.</p><div class="chart" id="ch-waist"></div></div>
+  <div class="card"><div class="charthead"><h3>Poids</h3><span class="now" id="now-weight"></span></div><div class="chart" id="ch-weight"></div><p class="chart-note" id="eta-weight"></p></div>
+  <div class="card" hidden><div class="charthead"><h3>Tour de taille</h3><span class="now" id="now-waist"></span></div><p class="small muted">Le meilleur indicateur en recomposition : si la taille baisse, tu perds du gras, même si le poids bouge peu.</p><div class="chart" id="ch-waist"></div></div>
   <div class="card"><div class="charthead"><h3>Masse grasse</h3><span class="now" id="now-fat"></span></div><div class="chart" id="ch-fat"></div></div>
   <div class="card"><div class="charthead"><h3>Masse maigre</h3><span class="now" id="now-lean"></span></div><p class="small muted">Ce que tu veux garder (ou augmenter) pendant que le gras baisse.</p><div class="chart" id="ch-lean"></div></div>
   <div class="card"><div class="charthead"><h3>Pas par jour</h3><span class="now" id="now-steps"></span></div><div class="chart" id="ch-steps"></div></div>
@@ -346,7 +346,8 @@ code{background:var(--input);border:1px solid var(--stroke-soft);border-radius:8
   <div class="card"><div class="charthead"><h3>Cardio par semaine</h3><span class="now" id="now-cardio"></span></div><div class="chart" id="ch-cardio"></div></div>
   <div class="card">
     <div class="charthead"><h3>Progression par exercice</h3></div>
-    <label style="margin:4px 0 10px">Exercice<select id="pr-exo"></select></label>
+    <div class="g3" style="margin:4px 0 10px"><label class="wide">Exercice<select id="pr-exo"></select></label>
+      <label>Afficher<select id="pr-metric"></select></label></div>
     <div class="chart" id="ch-exo"></div>
     <div id="pr-records" class="small muted" style="margin-top:8px"></div>
   </div>
@@ -533,7 +534,15 @@ function toast(msg, ms = 2600) {
 
 /* ---------- état ---------- */
 function loadState() {
-  try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.entries) return {profile: {}, meta: {}, foods: [], exercises: [], ...s}; } catch (e) {}
+  try {
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if (s && s.entries) {
+      const st = {profile: {}, meta: {}, foods: [], exercises: [], ...s};
+      // 16/12/2026 : objectif passé de 70 à 68 kg (une seule fois)
+      if (!st.meta.goal68) { if (st.profile.goalWeight === 70 || st.profile.goalWeight == null) st.profile.goalWeight = 68; st.meta.goal68 = true; try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) {} }
+      return st;
+    }
+  } catch (e) {}
   return {profile: {}, entries: {}, foods: [], exercises: [], meta: {created: new Date().toISOString()}};
 }
 let state = loadState();
@@ -545,7 +554,7 @@ function save() {
     navigator.storage.persist().then(renderStorage).catch(() => {});
   }
 }
-const DEFAULTS = {name: '', sex: '', birth: '', height: null, startDate: '', startWeight: null, goalWeight: null, goalFat: null,
+const DEFAULTS = {name: '', sex: '', birth: '', height: null, startDate: '', startWeight: null, goalWeight: 68, goalFat: null,
   activity: 1.375, stepsGoal: 8000, sessionsGoal: 3, deficit: 400, proteinPerKg: 2, why: ''};
 function P() {
   const p = {...DEFAULTS};
@@ -601,7 +610,7 @@ function bestFat(upTo) {
 
 /* ---------- calculs nutrition ---------- */
 function calc() {
-  const p = P(); const lw = latest('weight'); const w = avgRange('weight', addDays(isoDate(), -6), isoDate()) ?? (lw && lw.v) ?? p.startWeight;
+  const p = P(); const lw = latest('weight'); const w = (lw && lw.v) ?? p.startWeight; // dernière pesée
   const age = ageOf(p.birth);
   const out = {w, age};
   if (w && p.height) out.bmi = w / Math.pow(p.height / 100, 2);
@@ -625,7 +634,7 @@ function calc() {
 function verdict() {
   const t = isoDate();
   const first = dates().find(d => state.entries[d].weight != null || state.entries[d].waist != null);
-  if (!first) return {lvl: 'info', icon: 'i', title: 'Bienvenue', txt: ['Saisis ton poids et ton tour de taille aujourd\'hui. Le bilan apparaît après environ 2 semaines de mesures.']};
+  if (!first) return {lvl: 'info', icon: 'i', title: 'Bienvenue', txt: ['Pèse-toi avec la balance INSMART : la mesure arrive ici toute seule via Santé. Le bilan apparaît après environ 2 semaines de pesées.']};
   const span = Math.min(28, daysBetween(first, t));
   if (span < 13) return {lvl: 'info', icon: 'i', title: `Premier bilan dans ${13 - span} jour${13 - span > 1 ? 's' : ''}`,
     txt: ['Il faut environ 2 semaines de pesées pour voir une vraie tendance. Le poids d\'un jour varie de ±1 kg (eau, sel, digestion) : ne juge jamais sur une seule pesée.']};
@@ -635,7 +644,7 @@ function verdict() {
   const dW = wThen != null && wNow != null ? wNow - wThen : null;
   const dT = tThen && tNow && tNow.d > tThen.d ? tNow.v - tThen.v : null;
   const parts = [];
-  if (dW != null) parts.push(`poids moyen ${signed(dW)} kg`);
+  if (dW != null) parts.push(`poids ${signed(dW)} kg`);
   if (dT != null) parts.push(`tour de taille ${signed(dT)} cm`);
   const head = parts.length ? `Sur ${Math.round(weeks)} semaines : ${parts.join(', ')}.` : '';
   let r;
@@ -644,8 +653,8 @@ function verdict() {
   else if (dT != null && dT <= -0.5 && Math.abs(dW) <= 0.3) r = {lvl: 'good', icon: '✓', title: 'Recomposition en cours', txt: ['Taille en baisse, poids stable : tu perds du gras et tu gagnes probablement du muscle. La balance ne raconte pas tout.']};
   else if (dT != null && dT <= -0.5 && dW > 0.3) r = {lvl: 'good', icon: '✓', title: 'Probable prise de muscle', txt: ['Ta taille baisse alors que ton poids monte : signe de muscle gagné. Continue la muscu.']};
   else if (dT != null && dT > 0.5) r = {lvl: 'bad', icon: '!', title: 'Tour de taille en hausse', txt: ['Ton tour de taille remonte. Surveille tes portions et tes écarts quelques jours, et garde tes séances.']};
-  else if (dW != null && dW > 0.5 && dT == null) r = {lvl: 'bad', icon: '!', title: 'Poids moyen en hausse', txt: ['Mesure ton tour de taille pour savoir si c\'est du muscle ou du gras. Sans cette mesure, on ne peut pas trancher.']};
-  else if (dW != null && dW < -0.3 && (dT == null || Math.abs(dT) < 0.5)) r = {lvl: dT == null ? 'good' : 'warn', icon: dT == null ? '✓' : '!', title: dT == null ? 'Poids moyen en baisse' : 'Poids en baisse, taille stable',
+  else if (dW != null && dW > 0.5 && dT == null) r = {lvl: 'bad', icon: '!', title: 'Poids en hausse', txt: ['Regarde ta masse maigre : si elle monte aussi, c\'est en partie du muscle. Sinon, surveille tes portions et garde tes séances.']};
+  else if (dW != null && dW < -0.3 && (dT == null || Math.abs(dT) < 0.5)) r = {lvl: dT == null ? 'good' : 'warn', icon: dT == null ? '✓' : '!', title: dT == null ? 'Poids en baisse' : 'Poids en baisse, taille stable',
     txt: [dT == null ? 'Bonne tendance. Ajoute une mesure de taille par semaine pour vérifier que c\'est bien du gras.' : 'Vérifie que tu fais bien tes séances de muscu : il faut que la perte vienne du gras, pas du muscle.']};
   else r = {lvl: 'warn', icon: '!', title: 'Stagnation', txt: ['Rien ne bouge vraiment. Si ça dure encore 2 semaines, réduis un peu les portions ou ajoute 2 000 pas par jour. Un seul changement à la fois.']};
   if (head) r.txt.unshift(head);
@@ -708,21 +717,19 @@ function renderToday() {
 
   const tiles = [];
   // Poids
-  const wNow = avgRange('weight', addDays(t, -6), t), wPrev = avgRange('weight', addDays(t, -13), addDays(t, -7));
-  const sd = p.startDate || undefined; // « depuis le départ » = depuis la date de départ du profil
+  const lwt = latest('weight'), trw = weightTrend();
+  const sd = p.startDate || (trw || {}).from; // « depuis le départ » = date de départ du profil, sinon début de la phase en cours
   const startW = p.startWeight ?? (earliest('weight', sd) || {}).v;
   let wSub = [];
-  if (startW && wNow) wSub.push(`${signed(wNow - startW)} kg depuis le départ`);
-  if (p.goalWeight) wSub.push(`objectif ${nf(p.goalWeight)} kg`);
-  tiles.push(tile('Poids moyen (7 j)', wNow != null ? nf(wNow) : '–', 'kg', wSub.join(' · '), wNow != null && wPrev != null ? deltaOf(wNow - wPrev, 'kg', true, 'vs sem. préc.') : null, null, spark(weightAvgSeries(addDays(t, -29), t), {from: addDays(t, -29), to: t, color: 'var(--s-weight)'})));
-  // Taille
-  const tl = latest('waist'), tf = earliest('waist', sd);
-  tiles.push(tile('Tour de taille', tl ? nf(tl.v) : '–', 'cm', tl ? `mesuré le ${fmtDate(tl.d)}` : 'à mesurer chaque semaine', tl && tf && tl.d !== tf.d ? deltaOf(tl.v - tf.v, 'cm', true, 'depuis le départ') : null, null, spark(seriesOf('waist', addDays(t, -89), t), {from: addDays(t, -89), to: t, color: 'var(--s-waist)'})));
+  if (lwt) wSub.push(`pesé le ${fmtDate(lwt.d)}`);
+  if (startW && lwt) wSub.push(`${signed(lwt.v - startW)} kg depuis le départ`);
+  if (p.goalWeight) wSub.push(`objectif ${kgTxt(p.goalWeight)} kg`);
+  tiles.push(tile('Poids', lwt ? nf(lwt.v) : '–', 'kg', wSub.join(' · '), trw ? deltaOf(trw.slope * 7, 'kg', true, 'par semaine (tendance)') : null, null, spark(seriesOf('weight', addDays(t, -29), t), {from: addDays(t, -29), to: t, color: 'var(--s-weight)'})));
   // Masse grasse
   const bf = bestFat();
   let bfFirst = null;
   if (bf) bfFirst = bf.src === 'balance' ? earliest('fat', sd) : navySeries(sd)[0];
-  tiles.push(tile('Masse grasse', bf ? nf(bf.v) : '–', '%', bf ? `${bf.src}${p.goalFat ? ` · objectif ${nf(p.goalFat, 0)} %` : ''}` : 'balance ou mètre ruban + cou',
+  tiles.push(tile('Masse grasse', bf ? nf(bf.v) : '–', '%', bf ? `${bf.src}${p.goalFat ? ` · objectif ${nf(p.goalFat, 0)} %` : ''}` : 'via la balance',
     bf && bfFirst && bfFirst.d !== bf.d ? deltaOf(bf.v - bfFirst.v, 'pt', true, 'depuis le départ') : null, null,
     bf ? spark(bf.src === 'balance' ? movAvg(seriesOf('fat', addDays(t, -66), t), addDays(t, -59)) : navySeries(addDays(t, -59), t), {from: addDays(t, -59), to: t, color: bf.src === 'balance' ? 'var(--s-fat)' : 'var(--s-navy)'}) : ''));
   // Masse maigre
@@ -742,24 +749,25 @@ function renderToday() {
   tiles.push(tile('Dernière séance', lastS ? (ago === 0 ? 'Auj.' : nf(ago, 0)) : '–', lastS && ago ? (ago > 1 ? 'jours' : 'jour') : '',
     lastS ? `${esc(sessTitle(lastS.s))} · ${fmtDate(lastS.d)}` : 'onglet Séance', null, null));
   // Constance
-  const last14 = Array.from({length: 14}, (_, i) => addDays(t, -i)).filter(d => state.entries[d] && Object.keys(state.entries[d]).length).length;
-  tiles.push(tile('Constance (14 j)', `${last14}<small>/ 14 jours</small>`, '', last14 >= 10 ? 'excellent, c\'est ça qui fait la différence' : 'un jour raté ne casse rien : reprends demain', null, last14 / 14 * 100));
+  const last14 = Array.from({length: 14}, (_, i) => addDays(t, -i)).filter(d => state.entries[d] && state.entries[d].weight != null).length;
+  tiles.push(tile('Pesées (14 j)', `${last14}<small>/ 14 jours</small>`, '', last14 >= 10 ? 'excellent, c\'est ça qui fait la différence' : 'monte sur la balance chaque matin', null, last14 / 14 * 100));
   h += `<div class="tiles">${tiles.join('')}</div>`;
   $('#today-summary').innerHTML = h;
   drawHomeCharts();
 }
 function goalCardHTML(c) {
   const p = P(), t = isoDate();
-  const start = p.startWeight ?? (earliest('weight', p.startDate || undefined) || {}).v, cur = avgRange('weight', addDays(t, -6), t) ?? (latest('weight', t, addDays(t, -30)) || {}).v;
+  const start = p.startWeight ?? (earliest('weight', p.startDate || (weightTrend() || {}).from) || {}).v;
+  const lastW = latest('weight', t, addDays(t, -30)), cur = lastW ? lastW.v : null; // dernière pesée (30 j max)
   if (!seriesOf('weight').length) return '';
   let h = `<div class="card"><div class="charthead"><h3>${p.goalWeight ? `Objectif ${nf(p.goalWeight, 0)} kg` : 'Ton poids'}</h3><span class="now">30 derniers jours</span></div>`;
   if (cur == null) { const lw = latest('weight'); h += `<p class="small muted" style="margin:6px 0 0">Aucune pesée depuis le ${fmtDateLong(lw.d)} (${nf(lw.v)} kg). Monte sur la balance et ouvre l'appli INSMART pour qu'elle envoie la mesure à Santé.</p>`; }
   if (p.goalWeight && start && cur != null && start > p.goalWeight) {
     const lost = start - cur, total = start - p.goalWeight, pct = Math.max(0, Math.min(100, lost / total * 100)), eta = etaInfo(c, p);
-    h += `<div class="goalrow"><div><b class="hero">${nf(cur)}</b><span class="muted"> kg en moyenne</span></div>
-      <div class="small muted" style="text-align:right">${lost >= 0 ? `<b style="color:var(--ink)">−${nf(lost)} kg</b> sur ${nf(total, 0)}` : `+${nf(-lost)} kg depuis le départ`}<br>${eta ? `objectif vers ${eta.txt}` : ''}</div></div>
+    h += `<div class="goalrow"><div><b class="hero">${nf(cur)}</b><span class="muted"> kg · pesé ${lastW.d === t ? 'aujourd\'hui' : `le ${fmtDate(lastW.d)}`}</span></div>
+      <div class="small muted" style="text-align:right">${lost >= 0 ? `<b style="color:var(--ink)">−${nf(lost)} kg</b> sur ${nf(total, 0)}` : `+${nf(-lost)} kg depuis le départ`}<br>${eta && !eta.stalled ? `objectif ${eta.fromRate ? 'le' : 'vers'} <b style="color:var(--ink)">${eta.txt}</b>` : ''}</div></div>
       <div class="bar goalbar" role="img" aria-label="${Math.round(pct)} % du chemin parcouru"><i style="width:${pct}%"></i></div>
-      <div class="row small muted" style="justify-content:space-between;margin:4px 0 8px"><span>départ ${nf(start)} kg</span><span>${Math.round(pct)} %</span><span>${nf(p.goalWeight)} kg</span></div>`;
+      <div class="row small muted" style="justify-content:space-between;margin:4px 0 8px"><span>départ ${nf(start)} kg</span><span>${Math.round(pct)} %</span><span>${kgTxt(p.goalWeight)} kg</span></div>`;
   }
   return h + '<div class="chart" id="home-weight"></div></div>';
 }
@@ -767,8 +775,8 @@ function drawHomeCharts() {
   const t = isoDate(), p = P(), from = addDays(t, -29);
   const hw = $('#home-weight');
   if (hw) drawChart(hw, {label: 'Poids sur 30 jours', unit: 'kg', from, to: t, minSpan: 2, h: 170,
-    series: [{name: 'Pesée du jour', pts: seriesOf('weight', from, t), kind: 'dots', r: 3, faint: true, color: 'var(--s-weight)'},
-             {name: 'Moyenne 7 jours', pts: weightAvgSeries(from, t), kind: 'line', color: 'var(--s-weight)', dec: 2}]});
+    series: [{name: 'Pesée', pts: seriesOf('weight', from, t), kind: 'dots', r: 3.5, color: 'var(--s-weight)'},
+             {name: 'Tendance', pts: trendSeries(from, t), kind: 'line', color: 'var(--s-lean)', dec: 2}]});
   const ht = $('#home-train');
   if (ht) {
     const wFrom = addDays(monday(t), -49), wTo = addDays(monday(t), 6);
@@ -925,10 +933,11 @@ function renderProgress() {
   const css = v => `var(${v})`;
   const wa = weightAvgSeries(from, t), wd = seriesOf('weight', from, t);
   drawChart($('#ch-weight'), {label: 'Poids', unit: 'kg', from, to: t, minSpan: 2,
-    goal: p.goalWeight ? {v: p.goalWeight, label: `objectif ${nf(p.goalWeight)} kg`} : null,
-    series: [{name: 'Pesée du jour', pts: wd, kind: 'dots', r: 3.5, faint: true, color: css('--s-weight')}, {name: 'Moyenne 7 jours', pts: wa, kind: 'line', color: css('--s-weight'), dec: 2}],
+    goal: p.goalWeight ? {v: p.goalWeight, label: `objectif ${kgTxt(p.goalWeight)} kg`} : null,
+    series: [{name: 'Pesée', pts: wd, kind: 'dots', r: 3.5, color: css('--s-weight')}, {name: 'Tendance', pts: trendSeries(from, t), kind: 'line', color: css('--s-lean'), dec: 2}],
     empty: 'Aucune pesée sur cette période.'});
-  const wl = wa[wa.length - 1]; $('#now-weight').textContent = wl ? `moy. ${nf(wl.v)} kg` : '';
+  const wl = latest('weight'); $('#now-weight').textContent = wl ? `${nf(wl.v)} kg le ${fmtDate(wl.d)}` : '';
+  $('#eta-weight').innerHTML = etaNote();
   const ws = seriesOf('waist', from, t);
   drawChart($('#ch-waist'), {label: 'Tour de taille', unit: 'cm', from, to: t, minSpan: 4, series: [{name: 'Tour de taille', pts: ws, kind: 'both', color: css('--s-waist')}], empty: 'Aucune mesure de taille sur cette période.'});
   $('#now-waist').textContent = ws.length ? `${nf(ws[ws.length - 1].v)} cm` : '';
@@ -937,7 +946,7 @@ function renderProgress() {
   if (fs.length) fatSeries.push({name: 'Balance', pts: fs, kind: 'both', r: 3, color: css('--s-fat')});
   if (ns.length) fatSeries.push({name: 'Mètre ruban (US Navy)', pts: ns, kind: 'both', color: css('--s-navy')});
   drawChart($('#ch-fat'), {label: 'Masse grasse', unit: '%', from, to: t, minSpan: 4, goal: p.goalFat ? {v: p.goalFat, label: `objectif ${nf(p.goalFat, 0)} %`} : null,
-    series: fatSeries, empty: 'Aucune donnée. Saisis le % de ta balance, ou ton tour de taille + tour de cou (et ta taille dans le profil).'});
+    series: fatSeries, empty: 'Aucune donnée de la balance sur cette période.'});
   const bf = bestFat(); $('#now-fat').textContent = bf ? `${nf(bf.v)} % (${bf.src})` : '';
   const ls = leanSeries(from, t);
   drawChart($('#ch-lean'), {label: 'Masse maigre', unit: 'kg', from, to: t, minSpan: 2, series: [{name: 'Masse maigre', pts: ls, kind: 'both', r: 3, color: css('--s-lean')}],
@@ -956,8 +965,8 @@ function renderJournal(from, to) {
   const ds = dates().filter(d => d >= from && d <= to).reverse();
   if (!ds.length) { $('#journal').innerHTML = '<p class="empty">Rien sur cette période.</p>'; return; }
   const cell = (v, dec) => v == null ? '<td class="muted">–</td>' : `<td>${nf(v, dec)}</td>`;
-  $('#journal').innerHTML = `<table><thead><tr><th>Date</th><th>Poids</th><th>% gras</th><th>Maigre</th><th>Taille</th><th>Pas</th><th>Séance</th><th>Note</th><th></th></tr></thead><tbody>`
-    + ds.map(d => { const e = state.entries[d]; return `<tr><td>${fmtDate(d)}</td>${cell(e.weight)}${cell(e.fat)}${cell(e.lean)}${cell(e.waist)}${cell(e.steps, 0)}<td>${SESS[e.session] || '–'}</td><td class="note">${esc(e.note || '')}</td><td><button class="act" data-edit="${d}" aria-label="Modifier le ${fmtDate(d)}">Modifier</button><button class="act del" data-del="${d}" aria-label="Supprimer le ${fmtDate(d)}">✕</button></td></tr>`; }).join('')
+  $('#journal').innerHTML = `<table><thead><tr><th>Date</th><th>Poids</th><th>% gras</th><th>Maigre</th><th>Pas</th><th>Séance</th><th>Note</th><th></th></tr></thead><tbody>`
+    + ds.map(d => { const e = state.entries[d]; return `<tr><td>${fmtDate(d)}</td>${cell(e.weight)}${cell(e.fat)}${cell(e.lean)}${cell(e.steps, 0)}<td>${SESS[e.session] || '–'}</td><td class="note">${esc(e.note || '')}</td><td><button class="act del" data-del="${d}" aria-label="Supprimer le ${fmtDate(d)}">✕</button></td></tr>`; }).join('')
     + '</tbody></table>';
 }
 
@@ -1054,15 +1063,57 @@ function saveProfile(ev) {
   if (np.height && (np.height < 120 || np.height > 230)) { toast('Taille en cm, ex. 175'); return; }
   state.profile = np; save(); toast('Profil enregistré ✓'); renderAll();
 }
+// Tendance du poids : droite de régression sur toutes les pesées de la phase en cours
+// (depuis la date de départ du profil, et après la dernière interruption de plus de 45 jours).
+function weightTrend() {
+  const p = P(), t = isoDate();
+  let pts = seriesOf('weight', p.startDate || addDays(t, -180), t);
+  for (let i = pts.length - 1; i > 0; i--) if (daysBetween(pts[i - 1].d, pts[i].d) > 45) { pts = pts.slice(i); break; }
+  const n = pts.length; if (n < 6) return null;
+  const x0 = pts[0].d, xs = pts.map(q => daysBetween(x0, q.d)), ys = pts.map(q => q.v);
+  const span = xs[n - 1]; if (span < 14) return null;
+  const mx = xs.reduce((a, v) => a + v, 0) / n, my = ys.reduce((a, v) => a + v, 0) / n;
+  let sxx = 0, sxy = 0; for (let i = 0; i < n; i++) { sxx += (xs[i] - mx) ** 2; sxy += (xs[i] - mx) * (ys[i] - my); }
+  const b = sxy / sxx, a = my - b * mx;
+  let ss = 0; for (let i = 0; i < n; i++) ss += (ys[i] - a - b * xs[i]) ** 2;
+  const se = Math.sqrt(ss / (n - 2) / sxx);
+  const xt = daysBetween(x0, t);
+  return {from: x0, n, weeks: span / 7, slope: b, se, now: a + b * xt, at: dd => a + b * daysBetween(x0, dd),
+    // jour où la droite de tendance croise un poids donné
+    dayFor: v => addDays(x0, Math.ceil((v - a) / b))};
+}
+// droite de tendance à afficher sur un graphique (seulement sur la phase en cours)
+function trendSeries(from, to) {
+  const tr = weightTrend(); if (!tr) return [];
+  const s = from > tr.from ? from : tr.from; if (s > to) return [];
+  const out = []; for (let d = s; d < to; d = addDays(d, 7)) out.push({d, v: Math.round(tr.at(d) * 100) / 100});
+  out.push({d: to, v: Math.round(tr.at(to) * 100) / 100});
+  return out;
+}
+const fmtDay = iso => new Date(iso + 'T12:00:00').toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long', year: 'numeric'});
+function fmtWhen(d) {
+  const day = d.getDate(), part = day <= 10 ? 'début' : day <= 20 ? 'mi-' : 'fin';
+  return `${part}${part === 'mi-' ? '' : ' '}${d.toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'})}`;
+}
 function etaInfo(c, p) {
   if (!p.goalWeight || !c.w || c.w <= p.goalWeight) return null;
-  const t = isoDate(), first = earliest('weight');
-  let rate = null;
-  if (first && daysBetween(first.d, t) >= 21) { const a = avgRange('weight', addDays(t, -27), addDays(t, -21)), b = avgRange('weight', addDays(t, -6), t); if (a != null && b != null && a - b > 0.1) rate = (a - b) / 3; }
-  const r = rate || (c.rateLo + c.rateHi) / 2;
-  if (!r) return null;
-  const d = new Date(Date.now() + (c.w - p.goalWeight) / r * 7 * DAY);
-  return {txt: d.toLocaleDateString('fr-FR', {month: 'long', year: 'numeric'}), fromRate: !!rate};
+  const tr = weightTrend();
+  if (tr) {
+    if (tr.slope >= -0.003) return {stalled: true, txt: 'pas de baisse', tr}; // moins de 20 g / semaine
+    const t = isoDate(); let day = tr.dayFor(p.goalWeight); if (day < t) day = t;
+    return {txt: fmtDay(day), day, rate: -tr.slope * 7, fromRate: true, tr};
+  }
+  const r = (c.rateLo + c.rateHi) / 2; if (!r) return null;
+  return {txt: fmtWhen(new Date(Date.now() + (c.w - p.goalWeight) / r * 7 * DAY)), fromRate: false};
+}
+function etaNote() {
+  const p = P(), c = calc(), e = etaInfo(c, p);
+  if (!p.goalWeight) return '';
+  if (c.w && c.w <= p.goalWeight) return `Objectif ${kgTxt(p.goalWeight)} kg atteint 🎉`;
+  if (!e) return `Objectif ${kgTxt(p.goalWeight)} kg : il faut au moins 6 pesées sur 2 semaines pour estimer une date.`;
+  if (e.stalled) return `Objectif ${kgTxt(p.goalWeight)} kg : ton poids ne baisse pas sur la période (${e.tr.n} pesées depuis le ${fmtDate(e.tr.from)}), donc pas de date estimable pour l'instant.`;
+  if (!e.fromRate) return `Objectif ${kgTxt(p.goalWeight)} kg vers ${e.txt} au rythme conseillé. Une date basée sur ton vrai rythme apparaîtra après 2 semaines de pesées.`;
+  return `Objectif ${kgTxt(p.goalWeight)} kg le <b>${e.txt}</b>, dans ${nf(daysBetween(isoDate(), e.day), 0)} jours. Droite de tendance calculée sur tes ${e.tr.n} pesées depuis le ${fmtDate(e.tr.from)} (−${nf(e.rate, 2)} kg/semaine). Chaque nouvelle pesée affine la date.`;
 }
 function renderCalc() {
   const c = calc(), p = P();
@@ -1074,9 +1125,9 @@ function renderCalc() {
     [`${nf(c.rateLo)} – ${nf(c.rateHi)} kg`, 'perte saine par semaine']
   ];
   const eta = etaInfo(c, p);
-  if (eta) items.push([eta.txt, eta.fromRate ? 'objectif atteint vers (ton rythme actuel)' : 'objectif atteint vers (rythme conseillé)']);
+  if (eta && !eta.stalled) items.push([eta.txt, eta.fromRate ? 'objectif atteint vers (ton rythme réel)' : 'objectif atteint vers (rythme conseillé)']);
   $('#calc').innerHTML = `<div class="kv">${items.map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('')}</div>
-    <p class="small muted" style="margin-top:12px">Le vrai juge, c'est ta tendance : regarde ton poids moyen <i>et</i> ton tour de taille sur 3 semaines. Si tu perds plus de 1 % de ton poids par semaine, ralentis pour garder ton muscle. Ces repères ne remplacent pas l'avis d'un médecin.</p>`;
+    <p class="small muted" style="margin-top:12px">Le vrai juge, c'est ta tendance : regarde la tendance de ton poids <i>et</i> ta masse maigre sur 3 semaines. Si tu perds plus de 1 % de ton poids par semaine, ralentis pour garder ton muscle. Ces repères ne remplacent pas l'avis d'un médecin.</p>`;
 }
 
 /* ---------- sauvegarde / import ---------- */
@@ -1263,8 +1314,8 @@ const EXOS = [
 ].map(a => ({id: a[0], n: a[1], grp: a[2], kind: a[3]}));
 const GROUPS = ['Pectoraux', 'Dos', 'Jambes', 'Épaules', 'Bras', 'Abdos', 'Autre'];
 
-// [id, nom, MET] (Compendium of Physical Activities)
-const CARDIO = [['marche', 'Marche rapide', 4.3], ['marchei', 'Marche inclinée (tapis)', 6], ['course8', 'Course lente (≈ 8 km/h)', 8.3],
+// [id, nom, MET] (Compendium of Physical Activities) ; marche / course (WALKRUN) : calcul avec vitesse + pente si saisies
+const CARDIO = [['tapis', 'Tapis (marche / course)', 6], ['marche', 'Marche', 4.3], ['marchei', 'Marche inclinée (tapis)', 6], ['course', 'Course (extérieur)', 9.8], ['course8', 'Course lente (≈ 8 km/h)', 8.3],
   ['course10', 'Course (≈ 10 km/h)', 9.8], ['course12', 'Course rapide (≈ 12 km/h)', 11.8], ['velo', "Vélo / vélo d'appartement (modéré)", 6.8],
   ['veloi', 'Vélo (intense)', 8.8], ['ellip', 'Elliptique', 5], ['rameur', 'Rameur', 7], ['nat', 'Natation', 5.8], ['hiit', 'HIIT / circuit training', 8],
   ['corde', 'Corde à sauter', 11.8], ['sportco', 'Sport collectif (foot, basket…)', 7], ['boxe', 'Boxe / sac de frappe', 5.5], ['yoga', 'Yoga / étirements', 2.5]];
@@ -1284,15 +1335,30 @@ function bmrAt(d) {
   return 10 * w + 6.25 * p.height - 5 * age + (p.sex === 'h' ? 5 : -161);
 }
 function metOf(s) { return s.type === 'cardio' ? ((CARDIO.find(c => c[0] === s.act) || [0, 0, 6])[2]) : (s.intensity === 'intense' ? 6 : 3.5); }
-// calories dépensées EN PLUS du repos : (MET − 1) × poids × durée
-function sessionKcal(s, w) { return w && s.duration ? Math.round((metOf(s) - 1) * w * s.duration / 60) : 0; }
+const WALKRUN = ['tapis', 'marche', 'marchei', 'course', 'course8', 'course10', 'course12'];
+const isWalkRun = s => s.type !== 'muscu' && WALKRUN.includes(s.act);
+// vitesse moyenne (km/h) : saisie, sinon distance ÷ durée
+function speedOf(s) { return Number(s.speed) || (s.distance && s.duration ? s.distance / (s.duration / 60) : 0); }
+// MET d'une marche / course selon vitesse et pente (équations ACSM ; 1 MET = 3,5 ml O2/kg/min)
+function walkRunMet(s) {
+  const v = speedOf(s); if (!v) return null;
+  const S = v * 1000 / 60, G = Math.max(0, Number(s.grade) || 0) / 100;
+  const vo2 = v < 7 ? 3.5 + 0.1 * S + 1.8 * S * G : 3.5 + 0.2 * S + 0.9 * S * G;
+  return vo2 / 3.5;
+}
+// calories totales pendant l'effort = MET × poids × durée (net = en plus du repos, pour la dépense du jour)
+function sessionKcal(s, w, net) {
+  if (!w || !s.duration) return 0;
+  const met = (isWalkRun(s) && walkRunMet(s)) || metOf(s);
+  return Math.round((met - (net ? 1 : 0)) * w * s.duration / 60);
+}
 function dayBurn(d) {
   const bmr = bmrAt(d); if (!bmr) return null;
   const e = state.entries[d] || {}, w = weightAt(d);
   let steps = e.steps, est = false;
   if (steps == null && d === isoDate()) { const a = avgRange('steps', addDays(d, -7), addDays(d, -1)); if (a != null) { steps = a; est = true; } }
   const stepK = steps != null ? Math.max(0, steps - 3000) * w * 0.0005 : 0;
-  const sess = (e.workouts || []).reduce((a, s) => a + sessionKcal(s, w), 0);
+  const sess = (e.workouts || []).reduce((a, s) => a + sessionKcal(s, w, true), 0);
   const base = bmr * 1.2;
   return {base: Math.round(base), steps: Math.round(stepK), stepsEst: est, sess, total: Math.round(base + stepK + sess)};
 }
@@ -1528,7 +1594,7 @@ function fmtSets(sets, kind) {
 const sessTitle = s => s.type === 'muscu' ? `Muscu · ${s.name || 'Séance'}` : (CARDIO.find(c => c[0] === s.act) || [0, 'Cardio'])[1];
 function sessionHTML(s, d, own) {
   const k = sessionKcal(s, weightAt(d));
-  const meta = [s.duration ? `${s.duration} min` : null, s.distance ? `${nf(s.distance)} km` : null, k ? `≈ ${k} kcal` : null].filter(Boolean).join(' · ');
+  const meta = [s.duration ? `${s.duration} min` : null, s.speed ? `${nf(s.speed)} km/h` : null, s.grade ? `pente ${nf(s.grade)} %` : null, s.distance ? `${nf(s.distance)} km` : null, k ? `≈ ${k} kcal` : null].filter(Boolean).join(' · ');
   const lines = s.type === 'muscu' ? (s.exercises || []).map(x => { const ex = exById(x.ex); return `<div class="small"><b>${esc(ex.n)}</b> <span class="muted">${fmtSets(x.sets, ex.kind)}</span></div>`; }).join('') : '';
   const acts = own ? `<span><button class="act" type="button" data-editsess="${d}|${s.id}">Modifier</button><button class="act del" type="button" data-delsess="${d}|${s.id}" aria-label="Supprimer">✕</button></span>`
     : `<button class="act" type="button" data-gotoday="${d}">${fmtDate(d)}</button>`;
@@ -1548,7 +1614,11 @@ function renderSeance() {
   $('#seance-hist').innerHTML = hist.length ? hist.map(x => sessionHTML(x.s, x.d, false)).join('') : '<p class="small muted">Tes séances apparaîtront ici.</p>';
 }
 function newDraft(type) {
-  draft = {id: uid(), d: curDay, type, name: '', duration: type === 'muscu' ? 60 : 30, intensity: 'moderee', exercises: [], act: 'marche', distance: null, note: ''};
+  draft = {id: uid(), d: curDay, type, name: '', duration: type === 'muscu' ? 60 : 30, intensity: 'moderee', exercises: [], act: 'tapis', speed: null, grade: null, distance: null, note: ''};
+  if (type === 'cardio') { // reprend les réglages du dernier cardio
+    const lc = allSessions().filter(x => x.s.type === 'cardio').pop();
+    if (lc) Object.assign(draft, {act: lc.s.act, duration: lc.s.duration, speed: lc.s.speed ?? null, grade: lc.s.grade ?? null});
+  }
   saveDraft(); renderSeance(); $('#seance-editor').scrollIntoView({behavior: 'smooth'});
 }
 function updateKcalPill() {
@@ -1571,22 +1641,27 @@ function renderEditor() {
       const bestTxt = best ? (ex.kind === 'kg' ? `record : 1RM estimé ${kgTxt(Math.round(best * 2) / 2)} kg` : `record : ${best} ${ex.kind === 'time' ? 's' : 'reps'}`) : '';
       h += `<div class="exo"><div class="exo-h"><div><b>${esc(ex.n)}</b><div class="small muted">${lp ? `Dernière fois (${fmtDate(lp.d)}) : ${fmtSets(lp.sets, ex.kind)}` : 'Première fois : c\'est ta référence.'}${bestTxt ? ` · ${bestTxt}` : ''}</div></div>
         <button class="iconbtn" type="button" data-rmexo="${i}" aria-label="Retirer ${esc(ex.n)}">✕</button></div>
-        <table class="sets"><thead><tr><th>Série</th><th>${ex.kind === 'time' ? 'Secondes' : 'Répét.'}</th>${ex.kind !== 'time' ? `<th>${ex.kind === 'pdc' ? 'Lest (kg)' : 'Charge (kg)'}</th>` : ''}<th></th></tr></thead><tbody>
-        ${x.sets.map((s, j) => `<tr><td>${j + 1}</td><td><input data-set="${i},${j},r" inputmode="numeric" value="${s.r ?? ''}" aria-label="Série ${j + 1} répétitions"></td>${ex.kind !== 'time' ? `<td><input data-set="${i},${j},kg" inputmode="decimal" value="${s.kg != null ? String(s.kg).replace('.', ',') : ''}" placeholder="${ex.kind === 'pdc' ? '0' : ''}" aria-label="Série ${j + 1} charge"></td>` : ''}<td><button class="iconbtn" type="button" data-rmset="${i},${j}" aria-label="Retirer la série ${j + 1}">✕</button></td></tr>`).join('')}
-        </tbody></table><button class="btn ghost sm" type="button" data-addset="${i}">+ Série</button></div>`;
+        <label style="flex-direction:row;align-items:center;gap:8px;margin:8px 0">Nombre de séries <select data-nsets="${i}" style="width:auto">${Array.from({length: 10}, (_, n) => `<option${n + 1 === x.sets.length ? ' selected' : ''}>${n + 1}</option>`).join('')}</select></label>
+        <table class="sets"><thead><tr><th>Série</th><th>${ex.kind === 'time' ? 'Secondes' : 'Reps'}</th>${ex.kind !== 'time' ? `<th>${ex.kind === 'pdc' ? 'Lest (kg)' : 'Charge (kg)'}</th>` : ''}</tr></thead><tbody>
+        ${x.sets.map((s, j) => `<tr><td>${j + 1}</td><td><input data-set="${i},${j},r" inputmode="numeric" value="${s.r ?? ''}" aria-label="Série ${j + 1} répétitions"></td>${ex.kind !== 'time' ? `<td><input data-set="${i},${j},kg" inputmode="decimal" value="${s.kg != null ? String(s.kg).replace('.', ',') : ''}" placeholder="${ex.kind === 'pdc' ? '0' : ''}" aria-label="Série ${j + 1} charge"></td>` : ''}</tr>`).join('')}
+        </tbody></table></div>`;
     });
     h += `<button class="btn ghost" type="button" data-addexo>+ Ajouter un exercice</button>`;
   } else {
+    const wr = isWalkRun(draft), dec = v => v != null ? String(v).replace('.', ',') : '';
     h += `<div class="g3"><label class="wide">Activité<select data-f="act">${CARDIO.map(c => `<option value="${c[0]}">${esc(c[1])}</option>`).join('')}</select></label>
       <label>Durée (min)<input data-f="duration" inputmode="numeric" value="${draft.duration ?? ''}"></label>
-      <label>Distance (km)<input data-f="distance" inputmode="decimal" value="${draft.distance != null ? String(draft.distance).replace('.', ',') : ''}" placeholder="optionnel"></label></div>`;
+      ${wr ? `<label>Vitesse moy. (km/h)<input data-f="speed" inputmode="decimal" value="${dec(draft.speed)}" placeholder="ex. 5,5"></label>
+      <label>Pente moy. (%)<input data-f="grade" inputmode="decimal" value="${dec(draft.grade)}" placeholder="0"></label>` : ''}
+      <label>Distance (km)<input data-f="distance" inputmode="decimal" value="${dec(draft.distance)}" placeholder="${wr ? 'calculée si vide' : 'optionnel'}"></label></div>`;
   }
   h += `<label style="margin-top:12px">Note<textarea data-f="note" placeholder="Ressenti, douleurs, énergie…">${esc(draft.note || '')}</textarea></label>
     <div class="row" style="margin-top:12px"><button class="btn" type="button" data-savesess>Enregistrer la séance</button><button class="btn ghost" type="button" data-cancelsess>Annuler</button></div>
-    <p class="small muted" style="margin:10px 0 0">Calories = dépense en plus du repos, estimée selon le type d'effort, la durée et ton poids (±20 %).</p></div>`;
+    <p class="small muted" style="margin:10px 0 0">${muscu ? 'Calories = dépense totale pendant la séance, estimée selon l\'intensité, la durée et ton poids (±20 %).'
+      : 'Calories = dépense totale pendant l\'effort. Marche et course : calculées avec la vitesse, la pente, la durée et ton poids (équations de l\'ACSM, ±10 %). Autres activités : estimation selon le type d\'effort (±20 %).'}</p></div>`;
   box.innerHTML = h;
   const sel = box.querySelector('[data-f="intensity"]'); if (sel) sel.value = draft.intensity || 'moderee';
-  const act = box.querySelector('[data-f="act"]'); if (act) act.value = draft.act || 'marche';
+  const act = box.querySelector('[data-f="act"]'); if (act) act.value = draft.act || 'tapis';
   updateKcalPill();
 }
 function useTemplate(name) {
@@ -1624,7 +1699,7 @@ function exoSheet() {
 function addExo(id) {
   if (!draft) return;
   const lp = lastPerf(id, draft.d, draft.id);
-  draft.exercises.push({ex: id, sets: lp ? lp.sets.map(s => ({r: s.r, kg: s.kg})) : [{r: null, kg: null}]});
+  draft.exercises.push({ex: id, sets: lp ? lp.sets.map(s => ({r: s.r, kg: s.kg})) : Array.from({length: 3}, () => ({r: null, kg: null}))});
   saveDraft(); closeSheet(); renderEditor();
   const last = $$('#seance-editor .exo').pop(); if (last) last.scrollIntoView({behavior: 'smooth', block: 'center'});
 }
@@ -1635,7 +1710,12 @@ function saveSession() {
     s.exercises = s.exercises.map(x => ({ex: x.ex, sets: x.sets.filter(st => st.r)})).filter(x => x.sets.length);
     if (!s.exercises.length && !confirm('Aucune série remplie. Enregistrer quand même ?')) return;
     s.name = (s.name || '').trim() || 'Muscu'; delete s.act; delete s.distance;
-  } else { delete s.exercises; delete s.intensity; delete s.name; }
+  } else {
+    delete s.exercises; delete s.intensity; delete s.name;
+    if (!isWalkRun(s)) { delete s.speed; delete s.grade; }
+    else if (s.speed && !s.distance) s.distance = Math.round(s.speed * s.duration / 60 * 100) / 100;
+    for (const k of ['speed', 'grade', 'distance']) if (s[k] == null || s[k] === '') delete s[k];
+  }
   const prs = [];
   if (s.type === 'muscu') for (const x of s.exercises) {
     const ex = exById(x.ex), prev = bestOf(x.ex, d, s.id), now = Math.max(...x.sets.map(st => setMetric(st, ex.kind)));
@@ -1672,14 +1752,14 @@ function renderWeeklyCharts(from, today) {
   const tipWeek = d => `Semaine du ${fmtDate(addDays(d, -3))}`;
   // cardio hebdo (minutes)
   const car = weekBuckets(from, today, days => {
-    let m = 0, km = 0, n = 0;
-    for (const d of days) for (const s of ((state.entries[d] || {}).workouts || [])) { if (s.type === 'muscu') continue; n++; m += Number(s.duration) || 0; km += Number(s.distance) || 0; }
-    return n ? {v: Math.round(m), n, km} : null;
+    let m = 0, km = 0, n = 0, k = 0;
+    for (const d of days) for (const s of ((state.entries[d] || {}).workouts || [])) { if (s.type === 'muscu') continue; n++; m += Number(s.duration) || 0; km += Number(s.distance) || 0; k += sessionKcal(s, weightAt(d)); }
+    return n ? {v: Math.round(m), n, km, k} : null;
   });
   const carMap = Object.fromEntries(car.map(x => [x.d, x]));
   drawChart($('#ch-cardio'), {label: 'Cardio par semaine', unit: 'min', dec: 0, zero: true, from: wFrom, to: wTo, barDays: 7, barMax: 44, minSpan: 60,
     series: [{name: 'Cardio', pts: car, kind: 'bar', color: 'var(--s-lean)'}], tipDate: tipWeek,
-    tipExtra: d => carMap[d] ? `${carMap[d].n} séance(s)${carMap[d].km ? ` · ${nf(carMap[d].km)} km` : ''}` : '', empty: 'Enregistre des séances de cardio (onglet Séance).'});
+    tipExtra: d => carMap[d] ? `${carMap[d].n} séance(s)${carMap[d].km ? ` · ${nf(carMap[d].km)} km` : ''}${carMap[d].k ? ` · ≈ ${nf(carMap[d].k, 0)} kcal` : ''}` : '', empty: 'Enregistre des séances de cardio (onglet Séance).'});
   $('#now-cardio').textContent = car.length ? `cette sem. : ${nf((carMap[addDays(monday(today), 3)] || {v: 0}).v, 0)} min` : '';
   // volume muscu
   const vol = weekBuckets(from, today, days => {
@@ -1699,19 +1779,40 @@ function renderWeeklyCharts(from, today) {
 function renderExoProgress() {
   const sel = $('#pr-exo'); const all = allSessions();
   const ids = [...new Set(all.flatMap(x => (x.s.exercises || []).map(e => e.ex)))];
-  if (!ids.length) { sel.innerHTML = '<option>—</option>'; sel.disabled = true; $('#ch-exo').innerHTML = '<p class="empty">Enregistre des séances de muscu pour suivre tes charges.</p>'; $('#pr-records').textContent = ''; return; }
+  $('#pr-metric').disabled = !ids.length;
+  if (!ids.length) { sel.innerHTML = '<option>—</option>'; sel.disabled = true; $('#pr-metric').innerHTML = '<option>—</option>';$('#ch-exo').innerHTML = '<p class="empty">Enregistre des séances de muscu pour suivre tes charges.</p>'; $('#pr-records').textContent = ''; return; }
   sel.disabled = false;
   const cur = sel.value; sel.innerHTML = ids.map(id => `<option value="${id}">${esc(exById(id).n)}</option>`).join('');
   sel.value = ids.includes(cur) ? cur : ids[0];
-  const id = sel.value, ex = exById(id), pts = []; let bestSet = null, bestM = 0, heavy = null;
+  const id = sel.value, ex = exById(id); let bestSet = null, bestM = 0, heavy = null;
+  // indicateurs possibles selon le type d'exercice : [clé, libellé, unité, calcul sur les séries d'une séance]
+  const R = st => Number(st.r) || 0, K = st => Number(st.kg) || 0, ok = sets => sets.filter(R);
+  const METRICS = ex.kind === 'kg' ? [
+    ['charge', 'Charge max', 'kg', sets => Math.max(0, ...ok(sets).map(K))],
+    ['reps', 'Répétitions (meilleure série)', 'reps', sets => Math.max(0, ...ok(sets).map(R))],
+    ['repsTot', 'Répétitions (total)', 'reps', sets => ok(sets).reduce((a, st) => a + R(st), 0)],
+    ['volume', 'Volume (reps × charge)', 'kg', sets => ok(sets).reduce((a, st) => a + R(st) * K(st), 0)],
+    ['1rm', '1RM estimé', 'kg', sets => Math.max(0, ...ok(sets).map(st => setMetric(st, 'kg')))]]
+    : ex.kind === 'pdc' ? [
+    ['reps', 'Répétitions (meilleure série)', 'reps', sets => Math.max(0, ...ok(sets).map(R))],
+    ['repsTot', 'Répétitions (total)', 'reps', sets => ok(sets).reduce((a, st) => a + R(st), 0)],
+    ['charge', 'Lest max', 'kg', sets => Math.max(0, ...ok(sets).map(K))]]
+    : [['reps', 'Meilleur temps', 's', sets => Math.max(0, ...ok(sets).map(R))],
+    ['repsTot', 'Temps total', 's', sets => ok(sets).reduce((a, st) => a + R(st), 0)]];
+  const msel = $('#pr-metric'), mcur = msel.value;
+  msel.innerHTML = METRICS.map(m => `<option value="${m[0]}">${m[1]}</option>`).join('');
+  msel.value = METRICS.some(m => m[0] === mcur) ? mcur : METRICS[0][0];
+  const [, mLabel, unit, mFn] = METRICS.find(m => m[0] === msel.value);
+  const byDay = {};
   for (const {d, s} of all) for (const x of (s.exercises || [])) if (x.ex === id) {
-    let m = 0; for (const st of x.sets) { const v = setMetric(st, ex.kind); if (v > m) m = v; if (v > bestM) { bestM = v; bestSet = {...st, d}; } if (ex.kind === 'kg' && st.kg && (!heavy || st.kg > heavy.kg)) heavy = {...st, d}; }
-    if (m) { const prev = pts.find(p => p.d === d); if (prev) prev.v = Math.max(prev.v, m); else pts.push({d, v: Math.round(m * 10) / 10}); }
+    (byDay[d] = byDay[d] || []).push(...x.sets);
+    for (const st of x.sets) { const v = setMetric(st, ex.kind); if (v > bestM) { bestM = v; bestSet = {...st, d}; } if (ex.kind !== 'time' && st.kg && (!heavy || st.kg > heavy.kg)) heavy = {...st, d}; }
   }
+  const pts = Object.keys(byDay).sort().map(d => ({d, v: Math.round(mFn(byDay[d]) * 10) / 10})).filter(p => p.v > 0);
   const t = isoDate(); let from = pts.length ? addDays(pts[0].d, -1) : addDays(t, -13); if (daysBetween(from, t) < 13) from = addDays(t, -13);
-  const unit = ex.kind === 'kg' ? 'kg' : ex.kind === 'time' ? 's' : 'reps';
-  drawChart($('#ch-exo'), {label: ex.n, unit, dec: ex.kind === 'kg' ? 1 : 0, from, to: t, minSpan: ex.kind === 'kg' ? 5 : 4,
-    series: [{name: ex.kind === 'kg' ? '1RM estimé' : ex.kind === 'time' ? 'Meilleur temps' : 'Max de répétitions', pts, kind: 'both', color: 'var(--s-lean)'}]});
+  drawChart($('#ch-exo'), {label: `${ex.n} · ${mLabel}`, unit, dec: unit === 'kg' && msel.value !== 'volume' ? 1 : 0, from, to: t, minSpan: unit === 'kg' ? 5 : 4,
+    series: [{name: mLabel, pts, kind: 'both', color: 'var(--s-lean)'}],
+    tipExtra: d => byDay[d] ? fmtSets(byDay[d], ex.kind) : '', empty: 'Pas encore de données pour cet indicateur.'});
   let rec = '';
   if (bestSet) rec = ex.kind === 'kg' ? `Record : 1RM estimé ${kgTxt(Math.round(bestM * 2) / 2)} kg (${bestSet.r} × ${kgTxt(bestSet.kg)} kg le ${fmtDate(bestSet.d)})${heavy ? ` · Charge max : ${kgTxt(heavy.kg)} kg` : ''}. Le 1RM estimé combine charge et répétitions : s'il monte, tu progresses.`
     : `Record : ${bestM} ${unit} (le ${fmtDate(bestSet.d)}).`;
@@ -1802,11 +1903,21 @@ $('#wipe-btn').addEventListener('click', async () => {
 });
 $$('.day-input').forEach(i => i.addEventListener('change', () => setDay(i.value)));
 $('#pr-exo').addEventListener('change', renderExoProgress);
+$('#pr-metric').addEventListener('change', renderExoProgress);
 const edBox = $('#seance-editor');
 const edInput = e => {
   if (!draft) return; const t = e.target;
   if (t.id === 'ed-reuse') { if (t.value) useTemplate(t.value); return; }
-  if (t.dataset.f) { const f = t.dataset.f; draft[f] = (f === 'duration' || f === 'distance') ? num(t.value) : t.value; }
+  if (t.dataset.nsets) {
+    if (e.type !== 'change') return;
+    const sets = draft.exercises[t.dataset.nsets].sets, n = Number(t.value);
+    while (sets.length < n) { const l = sets[sets.length - 1] || {}; sets.push({r: l.r ?? null, kg: l.kg ?? null}); }
+    sets.length = n; saveDraft(); renderEditor(); return;
+  }
+  if (t.dataset.f) {
+    const f = t.dataset.f; draft[f] = ['duration', 'distance', 'speed', 'grade'].includes(f) ? num(t.value) : t.value;
+    if (f === 'act' && e.type === 'change') { saveDraft(); renderEditor(); return; }
+  }
   else if (t.dataset.set) { const [i, j, k] = t.dataset.set.split(','); draft.exercises[i].sets[j][k] = num(t.value); }
   else return;
   saveDraft(); updateKcalPill();
