@@ -499,6 +499,7 @@ code{background:var(--input);border:1px solid var(--stroke-soft);border-radius:8
         <li>Ajoute l'action <b>Rechercher des échantillons de santé</b> : type <b>Pas</b>, date de début <b>aujourd'hui</b>. Puis l'action <b>Calculer les statistiques</b> → <b>Somme</b>.</li>
         <li>Ajoute à nouveau <b>Rechercher des échantillons de santé</b> : type <b>Poids</b>, date de début <b>aujourd'hui</b>, trier par date (le plus récent d'abord), limite <b>1</b>. Puis <b>Obtenir les détails des échantillons de santé</b> → <b>Valeur</b>.</li>
         <li>Même chose pour <b>Graisse corporelle</b> (pourcentage) et, si ta balance la donne, <b>Masse maigre</b>.</li>
+        <li>Pour le vrai total de la veille : <b>Ajuster la date</b> → <b>Soustraire 1 jours</b> de <b>Date actuelle</b>. Puis <b>Rechercher des échantillons de santé</b> : type <b>Pas</b>, date de début <b>est le</b> <i>Date ajustée</i>. Puis <b>Calculer les statistiques</b> → <b>Somme</b> → variable <b>PasHier</b>.</li>
         <li>Ajoute l'action <b>URL</b> et tape l'adresse ci-dessous, en remplaçant chaque <code>…</code> par la variable correspondante (touche le champ → choisis la variable) :
           <div style="margin:6px 0"><code id="sync-url"></code></div>
           <button class="btn ghost" type="button" id="copy-sync" style="padding:6px 12px;font-size:13px">Copier l'adresse</button>
@@ -1248,7 +1249,7 @@ function renderData() {
   $('#backup-status').innerHTML = lb ? `Dernière sauvegarde : <b>${fmtDateLong(lb.slice(0, 10))}</b>` : '<b>Aucune sauvegarde pour l\'instant.</b>';
   $('#sync-status').innerHTML = ls ? `Dernière synchro Santé : <b>${new Date(ls).toLocaleString('fr-FR', {dateStyle: 'medium', timeStyle: 'short'})}</b>` : 'Pas encore de synchro Santé.';
   const base = location.protocol.startsWith('http') ? location.origin + location.pathname : 'https://TON-ADRESSE/';
-  $('#sync-url').textContent = `${base}#sync?steps=…&weight=…&fat=…&lean=…`;
+  $('#sync-url').textContent = `${base}#sync?steps=…&weight=…&fat=…&ysteps=…`;
   renderStorage();
 }
 
@@ -1266,8 +1267,13 @@ function handleSync() {
     if (f === 'steps' && v === 0 && e.steps) continue;
     e[f] = f === 'steps' ? Math.round(v) : Math.round(v * 10) / 10; got.push(LABELS[f]);
   }
+  // total de pas d'HIER (définitif) : remplace la valeur prise en cours de journée
+  const ys = num(q.get('ysteps'));
+  if (ys != null && ys > 0 && ys <= RANGES.steps[1]) {
+    const yd = addDays(d, -1); state.entries[yd] = {...(state.entries[yd] || {}), steps: Math.round(ys)}; got.push(`pas d'hier (${nf(ys, 0)})`);
+  }
   history.replaceState(null, '', location.pathname + location.search);
-  if (got.length) { state.entries[d] = e; state.meta.lastSync = new Date().toISOString(); save(); toast(`Santé importée (${fmtDate(d)}) : ${got.join(', ')} ✓`, 3500); }
+  if (got.length) { if (Object.keys(e).length) state.entries[d] = e; state.meta.lastSync = new Date().toISOString(); save(); toast(`Santé importée (${fmtDate(d)}) : ${got.join(', ')} ✓`, 3500); }
   else toast('Raccourci reçu, mais aucune mesure pour aujourd\'hui.', 3500);
   renderAll(); loadForm($('#f-date').value || isoDate());
 }
