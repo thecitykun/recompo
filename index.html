@@ -700,7 +700,7 @@ function calc() {
 function verdict() {
   const t = isoDate();
   const first = dates().find(d => state.entries[d].weight != null || state.entries[d].waist != null);
-  if (!first) return {lvl: 'info', icon: 'i', title: 'Bienvenue', txt: ['Pèse-toi avec la balance INSMART : la mesure arrive ici toute seule via Santé. Le bilan apparaît après environ 2 semaines de pesées.']};
+  if (!first) return {lvl: 'info', icon: 'i', title: 'Bienvenue', txt: ['Pèse-toi avec la balance INSMART : la mesure arrive ici toute seule via Santé. La date d\'objectif apparaît dès 2 pesées.']};
   const span = Math.min(28, daysBetween(first, t));
   if (span < 13) return {lvl: 'info', icon: 'i', title: `Premier bilan dans ${13 - span} jour${13 - span > 1 ? 's' : ''}`,
     txt: ['Il faut environ 2 semaines de pesées pour voir une vraie tendance. Le poids d\'un jour varie de ±1 kg (eau, sel, digestion) : ne juge jamais sur une seule pesée.']};
@@ -778,7 +778,8 @@ function renderToday() {
   if (p.why) h += `<blockquote class="why">${esc(p.why)}</blockquote>`;
   // bilan : affiché seulement s'il y a quelque chose à signaler (la bonne tendance est déjà visible sur la carte poids)
   const v = verdict();
-  if (v.lvl !== 'good') h += `<div class="verdict ${v.lvl}"><div class="vi" aria-hidden="true">${v.icon}</div><div><h3>${esc(v.title)}</h3>${v.txt.slice(-1).map(x => `<p class="small">${esc(x)}</p>`).join('')}</div></div>`;
+  // pas de carte « Premier bilan dans X jours » : seulement l'accueil (aucune pesée) et les alertes
+  if (v.lvl === 'warn' || v.lvl === 'bad' || !seriesOf('weight').length) h +=`<div class="verdict ${v.lvl}"><div class="vi" aria-hidden="true">${v.icon}</div><div><h3>${esc(v.title)}</h3>${v.txt.slice(-1).map(x => `<p class="small">${esc(x)}</p>`).join('')}</div></div>`;
   h += goalCardHTML(c);
 
   const tiles = [];
