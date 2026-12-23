@@ -225,7 +225,8 @@ code{background:var(--input);border:1px solid var(--stroke-soft);border-radius:8
 .kgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0 10px}
 .kgrid div{background:rgba(255,255,255,.06);border:1px solid var(--stroke-soft);border-radius:16px;padding:10px 12px;min-width:0}
 .kgrid b{display:block;font-family:var(--round);font-size:24px;font-weight:750;letter-spacing:-.02em}
-.kgrid span{font-size:12.5px;color:var(--ink2)}
+.kgrid span{font-size:12px;color:var(--ink3);white-space:nowrap}
+.kgrid .up{color:var(--good);font-weight:600} .kgrid .down{color:var(--bad);font-weight:600}
 .neg{color:var(--bad)}
 .bar.over i{background:linear-gradient(90deg,var(--coral),var(--bad))}
 .meal .mh{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
@@ -398,6 +399,18 @@ details.sess .body{padding:0 0 12px}
     <button data-days="0" aria-pressed="false">Tout</button>
   </div>
   <div class="card"><div class="charthead"><h3>Poids</h3><span class="now" id="now-weight"></span></div><div class="chart" id="ch-weight"></div><p class="chart-note" id="eta-weight"></p></div>
+  <div class="card"><div class="charthead"><h3>Performance</h3><span class="now small">100 = ta 1re séance</span></div>
+    <div class="kgrid" id="perf-kpi"></div>
+    <div class="chart" id="ch-perf"></div>
+    <details class="small" style="margin-top:8px"><summary>Comment c'est calculé</summary>
+      <ul style="color:var(--ink2)">
+        <li><b>Muscu</b> : pour chaque exo, 1RM estimé = charge × (1 + reps / 30) sur ta meilleure série. On compare ta dernière séance à la première, puis on fait la moyenne (géométrique) des 8 exos.</li>
+        <li><b>Force / kg</b> : indice muscu × poids de départ ÷ poids du jour. Garder la même force en maigrissant fait monter cet indice.</li>
+        <li><b>Cardio</b> : effort en VO₂ (ml/kg/min) calculé avec la vitesse et la pente (équations ACSM), ramené à 30 min : VO₂ × (durée / 30)^0,07. Valeur actuelle = moyenne de tes 3 derniers cardios.</li>
+        <li><b>Global</b> : moyenne géométrique de muscu et cardio. +10 = 10 % plus performant qu'au départ.</li>
+      </ul>
+    </details>
+  </div>
   <div class="card" hidden><div class="charthead"><h3>Tour de taille</h3><span class="now" id="now-waist"></span></div><p class="small muted">Le meilleur indicateur en recomposition : si la taille baisse, tu perds du gras, même si le poids bouge peu.</p><div class="chart" id="ch-waist"></div></div>
   <div class="card"><div class="charthead"><h3>Masse grasse</h3><span class="now" id="now-fat"></span></div><div class="chart" id="ch-fat"></div></div>
   <div class="card"><div class="charthead"><h3>Masse maigre</h3><span class="now" id="now-lean"></span></div><div class="chart" id="ch-lean"></div></div>
@@ -855,7 +868,9 @@ function drawHomeCharts() {
 }
 function trainCardHTML() {
   const last = allSessions().pop();
-  let h = `<div class="card"><div class="charthead"><h3>Entraînement</h3><span class="now small">8 semaines</span></div>`;
+  let h = `<div class="card"><div class="charthead"><h3>Entraînement</h3><button class="link small" type="button" data-goto="progres">Performance ›</button></div>`;
+  const pn = perfNow();
+  if (pn.g != null) h += `<div class="kgrid" style="margin:2px 0 14px">${perfKpiHTML(pn)}</div>`;
   h += '<div class="chart" id="home-train"></div>';
   if (last) {
     const ago = daysBetween(last.d, isoDate());
@@ -1017,9 +1032,34 @@ function renderProgress() {
   drawChart($('#ch-steps'), {label: 'Pas', unit: 'pas', dec: 0, zero: true, from, to: t, goal: {v: p.stepsGoal, label: `objectif ${nf(p.stepsGoal, 0)}`},
     series: [{name: 'Pas', pts: ss, kind: 'bar', color: css('--s-steps')}], empty: 'Aucun pas enregistré sur cette période.'});
   const s7 = avgRange('steps', addDays(t, -6), t); $('#now-steps').textContent = s7 != null ? `moy. 7 j : ${nf(s7, 0)}` : '';
+  renderPerf(from, t);
   renderWeeklyCharts(from, t);
   renderExoProgress();
   renderJournal(from, t);
+}
+// valeurs actuelles + évolution sur 4 semaines, pour l'accueil et Progrès
+function perfNow() {
+  const pd = perfData(), t = isoDate(), ago = addDays(t, -28);
+  const m = pd.mu[pd.mu.length - 1], c = pd.caNow;
+  const g = m && c != null ? Math.sqrt(m.v * c) : m ? m.v : c;
+  const m4 = pd.at(pd.mu, ago), c4 = pd.at(pd.ca, ago), g4 = pd.at(pd.gl, ago);
+  return {pd, g, m: m ? m.v : null, rel: m ? m.rel : null, c, dg: g4 && g != null ? g - g4.v : null, dm: m4 && m ? m.v - m4.v : null, dc: c4 && c != null ? c - c4.v : null};
+}
+const idxTxt = v => v == null ? '–' : nf(v, 0);
+const idxDelta = (v, lbl) => `<span>${lbl}</span>` + (v == null ? '' : `<span class="${v >= 0.5 ? 'up' : v <= -0.5 ? 'down' : ''}" style="display:block">${v >= 0 ? '+' : '−'}${nf(Math.abs(v), 0)} en 4 sem</span>`);
+const perfKpiHTML = n => `<div><b>${idxTxt(n.g)}</b>${idxDelta(n.dg, 'Global')}</div><div><b>${idxTxt(n.m)}</b>${idxDelta(n.dm, 'Muscu')}</div><div><b>${idxTxt(n.c)}</b>${idxDelta(n.dc, 'Cardio')}</div>`;
+function renderPerf(from, t) {
+  const n = perfNow(), pd = n.pd;
+  $('#perf-kpi').innerHTML = perfKpiHTML(n);
+  const inP = s => s.filter(p => p.d >= from && p.d <= t);
+  const relMap = Object.fromEntries(pd.mu.map(p => [p.d, p])), caMap = Object.fromEntries(pd.ca.map(p => [p.d, p]));
+  drawChart($('#ch-perf'), {label: 'Performance', unit: '', dec: 0, from, to: t, minSpan: 10,
+    goal: {v: 100, label: 'départ'},
+    series: [{name: 'Muscu', pts: inP(pd.mu), kind: 'both', r: 3, color: 'var(--s-waist)'},
+             {name: 'Force / kg', pts: inP(pd.mu).filter(p => p.rel).map(p => ({d: p.d, v: p.rel})), kind: 'line', color: 'rgba(235,238,255,.55)'},
+             {name: 'Cardio', pts: inP(pd.ca), kind: 'both', r: 3, color: 'var(--s-lean)'}],
+    tipExtra: d => [caMap[d] ? `VO₂ effort : ${nf(caMap[d].vo2, 1)} ml/kg/min` : '', relMap[d] ? `${relMap[d].n} exos suivis` : ''].filter(Boolean).join(' · '),
+    empty: 'Enregistre des séances (muscu avec charges, cardio tapis avec vitesse) pour voir ta courbe.'});
 }
 const SESS = {muscu: 'Muscu', cardio: 'Cardio', mix: 'Muscu + cardio', repos: 'Repos'};
 function renderJournal(from, to) {
@@ -1661,6 +1701,46 @@ function setMetric(st, kind) {
   const r = Number(st.r) || 0, kg = Number(st.kg) || 0; if (!r) return 0;
   if (kind === 'kg') return kg > 0 ? (r === 1 ? kg : kg * (1 + r / 30)) : 0; // 1RM estimé (Epley)
   return r; // répétitions ou secondes
+}
+/* ---------- indices de performance (100 = ta 1re séance) ----------
+   Muscu  : pour chaque exo, meilleur 1RM estimé (Epley : charge × (1 + reps/30)) de sa dernière séance ÷ celui de sa 1re séance ;
+            indice = 100 × moyenne géométrique de ces rapports (chaque exo pèse pareil, un exo sauté garde sa dernière valeur).
+   Force/kg : indice muscu × poids de départ ÷ poids du jour (même force avec moins de poids = progrès).
+   Cardio : VO₂ de la marche/course (ACSM, vitesse + pente) ramenée à un effort de 30 min : VO₂ × (durée/30)^0,07
+            (tenir plus longtemps à la même intensité = plus fort), ÷ celle de la 1re séance.
+   Global : moyenne géométrique muscu × cardio. */
+const CARDIO_DUR_EXP = 0.07;
+function cardioScore(s) { const met = walkRunMet(s); return met && s.duration ? met * 3.5 * Math.pow(s.duration / 30, CARDIO_DUR_EXP) : null; }
+function perfData() {
+  const all = allSessions(), base = {}, cur = {}, mu = [], ca = [];
+  let w0 = null, c0 = null;
+  for (const {d, s} of all) {
+    if (s.type === 'muscu') {
+      for (const x of (s.exercises || [])) {
+        const kind = exById(x.ex).kind, best = Math.max(0, ...x.sets.map(st => setMetric(st, kind)));
+        if (!best) continue;
+        if (!base[x.ex]) base[x.ex] = best;
+        cur[x.ex] = best;
+      }
+      const ids = Object.keys(base); if (!ids.length) continue;
+      const v = 100 * Math.exp(ids.reduce((a, id) => a + Math.log(cur[id] / base[id]), 0) / ids.length);
+      const w = weightAt(d); if (w0 == null) w0 = w;
+      const pt = {d, v, rel: w0 && w ? v * w0 / w : null, n: ids.length};
+      if (mu.length && mu[mu.length - 1].d === d) mu[mu.length - 1] = pt; else mu.push(pt);
+    } else if (isWalkRun(s)) {
+      const sc = cardioScore(s); if (!sc) continue;
+      if (c0 == null) c0 = sc;
+      const pt = {d, v: 100 * sc / c0, vo2: sc};
+      if (ca.length && ca[ca.length - 1].d === d) { if (pt.v > ca[ca.length - 1].v) ca[ca.length - 1] = pt; } else ca.push(pt);
+    }
+  }
+  // global : à chaque date, dernière valeur muscu et cardio connues
+  const at = (s, d) => { let r = null; for (const p of s) { if (p.d > d) break; r = p; } return r; };
+  const days = [...new Set([...mu, ...ca].map(p => p.d))].sort();
+  const gl = days.map(d => { const m = at(mu, d), c = at(ca, d); return {d, v: m && c ? Math.sqrt(m.v * c.v) : (m || c).v}; });
+  // valeur « actuelle » du cardio : moyenne des 3 dernières séances (lisse les jours sans jambes)
+  const last3 = ca.slice(-3), caNow = last3.length ? last3.reduce((a, p) => a + p.v, 0) / last3.length : null;
+  return {mu, ca, gl, at, caNow};
 }
 function lastPerf(exId, upTo, exceptId) {
   const all = allSessions();
