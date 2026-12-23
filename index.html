@@ -406,7 +406,7 @@ details.sess .body{padding:0 0 12px}
       <ul style="color:var(--ink2)">
         <li><b>Muscu</b> : pour chaque exo, 1RM estimé = charge × (1 + reps / 30) sur ta meilleure série. On compare ta dernière séance à la première, puis on fait la moyenne (géométrique) des 8 exos.</li>
         <li><b>Force / kg</b> : indice muscu × poids de départ ÷ poids du jour. Garder la même force en maigrissant fait monter cet indice.</li>
-        <li><b>Cardio</b> : effort en VO₂ (ml/kg/min) calculé avec la vitesse et la pente (équations ACSM), ramené à 30 min : VO₂ × (durée / 30)^0,07. Valeur actuelle = moyenne de tes 3 derniers cardios.</li>
+        <li><b>Cardio</b> : effort en VO₂ (ml/kg/min) calculé avec la vitesse et la pente (équations ACSM), ramené à 30 min : VO₂ × (durée / 30)^0,07. Valeur actuelle = ton dernier cardio.</li>
         <li><b>Global</b> : moyenne géométrique de muscu et cardio. +10 = 10 % plus performant qu'au départ.</li>
       </ul>
     </details>
@@ -1039,15 +1039,19 @@ function renderProgress() {
 }
 // valeurs actuelles + évolution sur 4 semaines, pour l'accueil et Progrès
 function perfNow() {
-  const pd = perfData(), t = isoDate(), ago = addDays(t, -28);
+  const pd = perfData();
   const m = pd.mu[pd.mu.length - 1], c = pd.caNow;
   const g = m && c != null ? Math.sqrt(m.v * c) : m ? m.v : c;
-  const m4 = pd.at(pd.mu, ago), c4 = pd.at(pd.ca, ago), g4 = pd.at(pd.gl, ago);
-  return {pd, g, m: m ? m.v : null, rel: m ? m.rel : null, c, dg: g4 && g != null ? g - g4.v : null, dm: m4 && m ? m.v - m4.v : null, dc: c4 && c != null ? c - c4.v : null};
+  // évolution depuis la 1re séance enregistrée
+  const ref = s => s.length > 1 ? {v: s[0].v, lbl: `depuis ${fmtDate(s[0].d)}`} : null;
+  const m4 = ref(pd.mu), c4 = ref(pd.ca), g4 = ref(pd.gl);
+  return {pd, g, m: m ? m.v : null, rel: m ? m.rel : null, c,
+    dg: g4 && g != null ? g - g4.v : null, dm: m4 && m ? m.v - m4.v : null, dc: c4 && c != null ? c - c4.v : null,
+    lg: g4 && g4.lbl, lm: m4 && m4.lbl, lc: c4 && c4.lbl};
 }
 const idxTxt = v => v == null ? '–' : nf(v, 0);
-const idxDelta = (v, lbl) => `<span>${lbl}</span>` + (v == null ? '' : `<span class="${v >= 0.5 ? 'up' : v <= -0.5 ? 'down' : ''}" style="display:block">${v >= 0 ? '+' : '−'}${nf(Math.abs(v), 0)} en 4 sem</span>`);
-const perfKpiHTML = n => `<div><b>${idxTxt(n.g)}</b>${idxDelta(n.dg, 'Global')}</div><div><b>${idxTxt(n.m)}</b>${idxDelta(n.dm, 'Muscu')}</div><div><b>${idxTxt(n.c)}</b>${idxDelta(n.dc, 'Cardio')}</div>`;
+const idxDelta = (v, lbl, when) => `<span>${lbl}</span>` + (v == null ? '' : `<span class="${v >= 0.5 ? 'up' : v <= -0.5 ? 'down' : ''}" style="display:block">${v >= 0 ? '+' : '−'}${nf(Math.abs(v), 0)} ${when}</span>`);
+const perfKpiHTML = n => `<div><b>${idxTxt(n.g)}</b>${idxDelta(n.dg, 'Global', n.lg)}</div><div><b>${idxTxt(n.m)}</b>${idxDelta(n.dm, 'Muscu', n.lm)}</div><div><b>${idxTxt(n.c)}</b>${idxDelta(n.dc, 'Cardio', n.lc)}</div>`;
 function renderPerf(from, t) {
   const n = perfNow(), pd = n.pd;
   $('#perf-kpi').innerHTML = perfKpiHTML(n);
@@ -1738,8 +1742,8 @@ function perfData() {
   const at = (s, d) => { let r = null; for (const p of s) { if (p.d > d) break; r = p; } return r; };
   const days = [...new Set([...mu, ...ca].map(p => p.d))].sort();
   const gl = days.map(d => { const m = at(mu, d), c = at(ca, d); return {d, v: m && c ? Math.sqrt(m.v * c.v) : (m || c).v}; });
-  // valeur « actuelle » du cardio : moyenne des 3 dernières séances (lisse les jours sans jambes)
-  const last3 = ca.slice(-3), caNow = last3.length ? last3.reduce((a, p) => a + p.v, 0) / last3.length : null;
+  // valeur actuelle du cardio : ta dernière séance
+  const caNow = ca.length ? ca[ca.length - 1].v : null;
   return {mu, ca, gl, at, caNow};
 }
 function lastPerf(exId, upTo, exceptId) {
