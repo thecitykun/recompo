@@ -1129,14 +1129,15 @@ function weightTrend() {
   const p = P(), t = isoDate();
   let pts = seriesOf('weight', p.startDate || addDays(t, -180), t);
   for (let i = pts.length - 1; i > 0; i--) if (daysBetween(pts[i - 1].d, pts[i].d) > 45) { pts = pts.slice(i); break; }
-  const n = pts.length; if (n < 6) return null;
+  // pas de minimum d'attente : dès 2 pesées sur 2 jours différents, on prend le rythme actuel
+  const n = pts.length; if (n < 2) return null;
   const x0 = pts[0].d, xs = pts.map(q => daysBetween(x0, q.d)), ys = pts.map(q => q.v);
-  const span = xs[n - 1]; if (span < 14) return null;
+  const span = xs[n - 1]; if (span < 1) return null;
   const mx = xs.reduce((a, v) => a + v, 0) / n, my = ys.reduce((a, v) => a + v, 0) / n;
   let sxx = 0, sxy = 0; for (let i = 0; i < n; i++) { sxx += (xs[i] - mx) ** 2; sxy += (xs[i] - mx) * (ys[i] - my); }
   const b = sxy / sxx, a = my - b * mx;
   let ss = 0; for (let i = 0; i < n; i++) ss += (ys[i] - a - b * xs[i]) ** 2;
-  const se = Math.sqrt(ss / (n - 2) / sxx);
+  const se = n > 2 ? Math.sqrt(ss / (n - 2) / sxx) : null;
   const xt = daysBetween(x0, t);
   return {from: x0, n, weeks: span / 7, slope: b, se, now: a + b * xt, at: dd => a + b * daysBetween(x0, dd),
     // jour où la droite de tendance croise un poids donné
@@ -1170,7 +1171,7 @@ function etaNote() {
   const p = P(), c = calc(), e = etaInfo(c, p);
   if (!p.goalWeight) return '';
   if (c.w && c.w <= p.goalWeight) return `Objectif ${kgTxt(p.goalWeight)} kg atteint 🎉`;
-  if (!e) return `Objectif ${kgTxt(p.goalWeight)} kg : il faut au moins 6 pesées sur 2 semaines pour estimer une date.`;
+  if (!e) return `Objectif ${kgTxt(p.goalWeight)} kg : il faut au moins 2 pesées sur 2 jours différents pour estimer une date.`;
   if (e.stalled) return `Objectif ${kgTxt(p.goalWeight)} kg : ton poids ne baisse pas sur la période (${e.tr.n} pesées depuis le ${fmtDate(e.tr.from)}), donc pas de date estimable pour l'instant.`;
   if (!e.fromRate) return `Objectif ${kgTxt(p.goalWeight)} kg vers ${e.txt} au rythme conseillé. Une date basée sur ton vrai rythme apparaîtra après 2 semaines de pesées.`;
   return `Objectif ${kgTxt(p.goalWeight)} kg le <b>${e.txt}</b> (dans ${nf(daysBetween(isoDate(), e.day), 0)} jours). Tendance −${nf(e.rate, 2)} kg / semaine sur ${e.tr.n} pesées depuis le ${fmtDate(e.tr.from)}`;
